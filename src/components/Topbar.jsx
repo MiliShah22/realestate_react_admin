@@ -1,17 +1,23 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSidebar, useAuth } from '../context/AppContext.jsx';
-import { NOTIFICATIONS } from '../data/data.js';
+
+// No notifications table/query exists in the backend yet — this starts
+// empty rather than showing fabricated alerts. Wire this up once a
+// `notifications` type + query is added to the schema.
+const NOTIFICATIONS = [];
 
 const ROUTE_LABELS = {
-  '/dashboard':  ['Dashboard'],
-  '/properties': ['Properties'],
-  '/users':      ['Users'],
-  '/franchises': ['Franchises'],
-  '/leads':      ['Leads'],
-  '/reviews':    ['Reviews'],
-  '/reports':    ['Reports'],
-  '/settings':   ['Settings'],
+  '/dashboard':    ['Dashboard'],
+  '/projects':     ['Projects'],
+  '/properties':   ['Properties'],
+  '/users':        ['Users'],
+  '/franchises':   ['Organization Management'],
+  '/organization': ['My Organization'],
+  '/leads':        ['Leads'],
+  '/reviews':      ['Reviews'],
+  '/reports':      ['Reports'],
+  '/settings':     ['Settings'],
 };
 
 export default function Topbar() {
@@ -102,7 +108,9 @@ export default function Topbar() {
           style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 10px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
           onClick={() => navigate('/settings')}
         >
-          <div className="avatar avatar-sm av-navy" style={{ width: 28, height: 28, fontSize: 11 }}>{admin?.avatar || 'SA'}</div>
+          <div className="avatar avatar-sm av-navy" style={{ width: 28, height: 28, fontSize: 11 }}>
+            {admin?.name ? admin.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'SA'}
+          </div>
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text1)' }}>{admin?.name?.split(' ')[0] || 'Admin'}</span>
         </div>
       </div>

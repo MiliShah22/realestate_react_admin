@@ -1,30 +1,87 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { ADMIN_CREDENTIALS } from '../data/data.js';
+import { gql, getTokens, setTokens } from '../lib/api.js';
+import { LOGIN, ME, LOGOUT, MY_ACCESS } from '../lib/queries.js';
 
 // ── AUTH ──────────────────────────────────────────────
 const AuthContext = createContext(null);
 
+// Admin login form has no role selector, but the backend `login` mutation
+// requires the caller to state the expected role and errors if it doesn't
+// match the account. This panel serves two audiences now: platform staff
+// (SUPER_ADMIN/SUPPORT_AGENT) and Organization accounts (FRANCHISE_OWNER/
+// FRANCHISE_STAFF) managing their own franchise. Try each in turn — the
+// backend's "registered as X" error tells us to retry with the next one,
+// so a legitimate account of any of these four roles just works without
+// needing a role selector on the login form.
+export const PLATFORM_ROLES = ['SUPER_ADMIN', 'SUPPORT_AGENT'];
+export const ORGANIZATION_ROLES = ['FRANCHISE_OWNER', 'FRANCHISE_STAFF'];
+const ALLOWED_ROLES = [...PLATFORM_ROLES, ...ORGANIZATION_ROLES];
+
 export function AuthProvider({ children }) {
   const [admin, setAdmin] = useState(null);
+  const [access, setAccess] = useState(null);   // server-reported permissions; UI only uses it to hide things
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const s = localStorage.getItem('estatiq_admin');
-    if (s) { try { setAdmin(JSON.parse(s)); } catch {} }
-    setLoading(false);
+  const loadAccess = useCallback(async () => {
+    try { setAccess((await gql(MY_ACCESS)).myAccess); } catch { setAccess(null); }
   }, []);
 
-  function login(data) {
-    setAdmin(data);
-    localStorage.setItem('estatiq_admin', JSON.stringify(data));
-  }
-  function logout() {
-    setAdmin(null);
-    localStorage.removeItem('estatiq_admin');
+  useEffect(() => {
+    (async () => {
+      const tokens = getTokens();
+      if (!tokens?.accessToken) { setLoading(false); return; }
+      try {
+        const data = await gql(ME);
+        if (data.me && ALLOWED_ROLES.includes(data.me.role)) {
+          setAdmin(data.me);
+          await loadAccess();
+        } else {
+          setTokens(null);
+        }
+      } catch {
+        setTokens(null);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  async function login(email, password) {
+    let lastError = null;
+    for (const role of ALLOWED_ROLES) {
+      try {
+        const data = await gql(LOGIN, { input: { email, password, role } });
+        const { accessToken, refreshToken, user } = data.login;
+        setTokens({ accessToken, refreshToken });
+        setAdmin(user);
+        await loadAccess();
+        return user;
+      } catch (err) {
+        lastError = err;
+        // Only retry with the other role if it was specifically a role
+        // mismatch — any other error (wrong password, no account, etc.)
+        // should fail immediately.
+        if (!/registered as/i.test(err.message)) throw err;
+      }
+    }
+    throw lastError;
   }
 
+  async function logout() {
+    const tokens = getTokens();
+    if (tokens?.refreshToken) {
+      try { await gql(LOGOUT, { refreshToken: tokens.refreshToken }); } catch { /* best-effort */ }
+    }
+    setTokens(null);
+    setAdmin(null);
+    setAccess(null);
+  }
+
+  // The backend enforces every permission; this only decides what to show.
+  const can = useCallback((code) => !!access?.permissions?.includes(code), [access]);
+
   return (
-    <AuthContext.Provider value={{ admin, login, logout, loading }}>
+    <AuthContext.Provider value={{ admin, access, can, login, logout, loading }}>
       {children}
     </AuthContext.Provider>
   );

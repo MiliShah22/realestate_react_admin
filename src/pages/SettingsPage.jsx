@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useAuth, useToast } from '../context/AppContext.jsx';
-import { ADMIN_CREDENTIALS } from '../data/data.js';
+import { gql } from '../lib/api.js';
+import { UPDATE_PROFILE, CHANGE_PASSWORD } from '../lib/queries.js';
+
+const ROLE_LABELS = { SUPER_ADMIN: 'Super Admin', SUPPORT_AGENT: 'Support Agent', FRANCHISE_OWNER: 'Franchise Owner', FRANCHISE_STAFF: 'Franchise Staff' };
 
 function Toggle({ initial = false, onChange }) {
   const [on, setOn] = useState(initial);
@@ -26,27 +29,36 @@ export default function SettingsPage() {
   const toast = useToast();
   const [tab, setTab] = useState('profile');
   const [showPwd, setShowPwd] = useState(false);
-  const [profile, setProfile] = useState({ name: admin?.name || '', email: admin?.email || '', phone: '+91 98765 00000', role: admin?.role || 'Super Admin', timezone: 'Asia/Kolkata' });
+  const [profile, setProfile] = useState({ name: admin?.name || '', email: admin?.email || '', phone: admin?.phone || '', role: admin?.role || 'SUPER_ADMIN', timezone: 'Asia/Kolkata' });
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd]     = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
-  const [pwdSuccess, setPwdSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  function saveProfile(e) {
+  async function saveProfile(e) {
     e.preventDefault();
-    toast('Profile updated successfully');
+    setSaving(true);
+    try {
+      await gql(UPDATE_PROFILE, { name: profile.name, phone: profile.phone, city: profile.city });
+      toast('Profile updated successfully');
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function changePwd(e) {
+  async function changePwd(e) {
     e.preventDefault();
     if (!currentPwd || !newPwd || !confirmPwd) { toast('Fill all password fields','warning'); return; }
-    if (currentPwd !== ADMIN_CREDENTIALS.password) { toast('Current password incorrect','danger'); return; }
     if (newPwd !== confirmPwd) { toast('Passwords do not match','danger'); return; }
-    if (newPwd.length < 8) { toast('Password must be at least 8 characters','warning'); return; }
-    setPwdSuccess(true);
-    toast('Password changed successfully');
-    setCurrentPwd(''); setNewPwd(''); setConfirmPwd('');
-    setTimeout(() => setPwdSuccess(false), 4000);
+    try {
+      await gql(CHANGE_PASSWORD, { currentPassword: currentPwd, newPassword: newPwd });
+      toast('Password changed — please sign in again');
+      setCurrentPwd(''); setNewPwd(''); setConfirmPwd('');
+    } catch (err) {
+      toast(err.message, 'danger');
+    }
   }
 
   const TABS = [
@@ -87,10 +99,10 @@ export default function SettingsPage() {
               <div className="card-body">
                 {/* Avatar section */}
                 <div style={{display:'flex',alignItems:'center',gap:16,marginBottom:24,padding:16,background:'var(--bg)',borderRadius:'var(--radius-sm)'}}>
-                  <div className="avatar avatar-lg av-primary" style={{width:64,height:64,fontSize:24,background:'var(--primary)',color:'#fff'}}>{admin?.avatar||'SA'}</div>
+                  <div className="avatar avatar-lg av-primary" style={{width:64,height:64,fontSize:24,background:'var(--primary)',color:'#fff'}}>{profile.name ? profile.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase() : 'SA'}</div>
                   <div>
                     <div style={{fontWeight:700,fontSize:16}}>{profile.name}</div>
-                    <div style={{fontSize:13,color:'var(--text3)',marginTop:2}}>{profile.role}</div>
+                    <div style={{fontSize:13,color:'var(--text3)',marginTop:2}}>{ROLE_LABELS[profile.role] || profile.role}</div>
                     <div style={{marginTop:8,display:'flex',gap:8}}>
                       <button className="btn btn-outline btn-sm"><i className="ti ti-upload"></i> Upload Photo</button>
                       <button className="btn btn-ghost btn-sm" style={{color:'var(--danger)'}}>Remove</button>
@@ -103,7 +115,7 @@ export default function SettingsPage() {
                     <div className="form-group"><label className="form-label">Full Name</label><input className="form-control" value={profile.name} onChange={e=>setProfile(p=>({...p,name:e.target.value}))}/></div>
                     <div className="form-group"><label className="form-label">Email Address</label><input className="form-control" type="email" value={profile.email} onChange={e=>setProfile(p=>({...p,email:e.target.value}))}/></div>
                     <div className="form-group"><label className="form-label">Phone Number</label><input className="form-control" value={profile.phone} onChange={e=>setProfile(p=>({...p,phone:e.target.value}))}/></div>
-                    <div className="form-group"><label className="form-label">Role</label><input className="form-control" value={profile.role} readOnly style={{background:'var(--bg)',cursor:'not-allowed'}}/></div>
+                    <div className="form-group"><label className="form-label">Role</label><input className="form-control" value={ROLE_LABELS[profile.role] || profile.role} readOnly style={{background:'var(--bg)',cursor:'not-allowed'}}/></div>
                     <div className="form-group"><label className="form-label">Timezone</label>
                       <select className="form-control" value={profile.timezone} onChange={e=>setProfile(p=>({...p,timezone:e.target.value}))}>
                         <option value="Asia/Kolkata">Asia/Kolkata (IST +5:30)</option>
@@ -116,7 +128,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div style={{marginTop:8,display:'flex',gap:10}}>
-                    <button type="submit" className="btn btn-primary"><i className="ti ti-check"></i> Save Changes</button>
+                    <button type="submit" className="btn btn-primary" disabled={saving}><i className="ti ti-check"></i> {saving ? 'Saving…' : 'Save Changes'}</button>
                     <button type="button" className="btn btn-outline">Discard</button>
                   </div>
                 </form>

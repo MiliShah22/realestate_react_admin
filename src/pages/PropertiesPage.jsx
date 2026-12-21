@@ -1,32 +1,39 @@
-import { useState, useMemo } from 'react';
-import { PROPERTIES } from '../data/data.js';
+import { useState, useEffect, useCallback } from 'react';
+import { gql } from '../lib/api.js';
+import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY } from '../lib/queries.js';
 import { useToast } from '../context/AppContext.jsx';
 
-function Modal({ prop, onClose, onSave }) {
-  const [form, setForm] = useState({ ...prop });
+const CITIES = ['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad','Delhi','Chennai'];
+const TYPES = ['APARTMENT','VILLA','PLOT','COMMERCIAL','OFFICE','PG_ROOM'];
+const STATUSES = ['DRAFT','PENDING_REVIEW','ACTIVE','INACTIVE','REJECTED','SOLD','ARCHIVED'];
+const STATUS_BADGE = { ACTIVE:'badge-success', PENDING_REVIEW:'badge-warning', DRAFT:'badge-navy', INACTIVE:'badge-navy', REJECTED:'badge-danger', SOLD:'badge-success', ARCHIVED:'badge-navy' };
+
+function EditModal({ prop, onClose, onSave }) {
+  const [form, setForm] = useState({
+    title: prop.title, city: prop.city, propertyType: prop.propertyType, bhk: prop.bhk || '',
+    pricePaise: prop.pricePaise, builderName: prop.builderName || '',
+  });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal">
         <div className="modal-header">
-          <span className="modal-title">{prop.id ? 'Edit Property' : 'Add Property'}</span>
+          <span className="modal-title">Edit Property</span>
           <button className="modal-close" onClick={onClose}><i className="ti ti-x"></i></button>
         </div>
         <div className="modal-body">
           <div className="grid-2" style={{gap:14}}>
-            <div className="form-group"><label className="form-label">Property Name</label><input className="form-control" value={form.name} onChange={e=>set('name',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">City</label><select className="form-control" value={form.city} onChange={e=>set('city',e.target.value)}>{['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad','Delhi','Chennai'].map(c=><option key={c}>{c}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">Type</label><select className="form-control" value={form.type} onChange={e=>set('type',e.target.value)}>{['Apartment','Villa','Plot','Commercial'].map(t=><option key={t}>{t}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">BHK</label><select className="form-control" value={form.bhk} onChange={e=>set('bhk',e.target.value)}>{['1 BHK','2 BHK','3 BHK','4 BHK','5+ BHK'].map(b=><option key={b}>{b}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">Price</label><input className="form-control" value={form.price} onChange={e=>set('price',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Owner / Builder</label><input className="form-control" value={form.owner} onChange={e=>set('owner',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Status</label><select className="form-control" value={form.status} onChange={e=>set('status',e.target.value)}>{['active','pending','inactive'].map(s=><option key={s}>{s}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">Badge</label><select className="form-control" value={form.badge} onChange={e=>set('badge',e.target.value)}><option value="">None</option><option value="featured">Featured</option><option value="verified">Verified</option></select></div>
+            <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">Property Name</label><input className="form-control" value={form.title} onChange={e=>set('title',e.target.value)}/></div>
+            <div className="form-group"><label className="form-label">City</label><select className="form-control" value={form.city} onChange={e=>set('city',e.target.value)}>{CITIES.map(c=><option key={c}>{c}</option>)}</select></div>
+            <div className="form-group"><label className="form-label">Type</label><select className="form-control" value={form.propertyType} onChange={e=>set('propertyType',e.target.value)}>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+            <div className="form-group"><label className="form-label">BHK</label><input className="form-control" value={form.bhk} onChange={e=>set('bhk',e.target.value)} placeholder="2 BHK"/></div>
+            <div className="form-group"><label className="form-label">Price (₹)</label><input className="form-control" type="number" value={form.pricePaise ? Math.round(form.pricePaise/100) : ''} onChange={e=>set('pricePaise', Number(e.target.value)*100)}/></div>
+            <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">Builder / Owner</label><input className="form-control" value={form.builderName} onChange={e=>set('builderName',e.target.value)}/></div>
           </div>
         </div>
         <div className="modal-footer">
           <button className="btn btn-outline" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={()=>onSave(form)}>Save Property</button>
+          <button className="btn btn-primary" onClick={()=>onSave(form)}>Save Changes</button>
         </div>
       </div>
     </div>
@@ -35,72 +42,96 @@ function Modal({ prop, onClose, onSave }) {
 
 export default function PropertiesPage() {
   const toast = useToast();
-  const [data, setData] = useState(PROPERTIES);
+  const [items, setItems] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [counts, setCounts] = useState({ all:0, active:0, pending:0, inactive:0 });
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterType, setFilterType] = useState('all');
   const [filterCity, setFilterCity] = useState('all');
-  const [selected, setSelected] = useState([]);
   const [modal, setModal] = useState(null);
-  const [tab, setTab] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
-  const filtered = useMemo(() => {
-    let list = [...data];
-    if (search) list = list.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.owner.toLowerCase().includes(search.toLowerCase()));
-    if (filterStatus !== 'all') list = list.filter(p => p.status === filterStatus);
-    if (filterType   !== 'all') list = list.filter(p => p.type === filterType);
-    if (filterCity   !== 'all') list = list.filter(p => p.city === filterCity);
-    if (tab === 'pending')  list = list.filter(p => p.status === 'pending');
-    if (tab === 'featured') list = list.filter(p => p.badge === 'featured');
-    return list;
-  }, [data, search, filterStatus, filterType, filterCity, tab]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const filter = {};
+      if (search) filter.search = search;
+      if (filterStatus !== 'all') filter.status = filterStatus;
+      if (filterType !== 'all') filter.propertyType = filterType;
+      if (filterCity !== 'all') filter.city = filterCity;
 
-  const toggleSelect = id => setSelected(s => s.includes(id) ? s.filter(x=>x!==id) : [...s,id]);
-  const toggleAll = () => setSelected(s => s.length===filtered.length ? [] : filtered.map(p=>p.id));
-  const updateStatus = (id, status) => { setData(d => d.map(p => p.id===id ? {...p,status} : p)); toast(`Property ${status}`, 'success'); };
-  const deleteItem = id => { setData(d => d.filter(x=>x.id!==id)); toast('Deleted', 'danger'); };
-  const deleteSelected = () => { setData(d => d.filter(p=>!selected.includes(p.id))); setSelected([]); toast(`${selected.length} deleted`, 'danger'); };
-  const saveModal = form => {
-    if (form.id) { setData(d=>d.map(p=>p.id===form.id?{...p,...form}:p)); toast('Property updated','success'); }
-    else { setData(d=>[{...form,id:Date.now(),views:0,leads:0,date:new Date().toISOString().split('T')[0]},...d]); toast('Property added','success'); }
-    setModal(null);
-  };
+      const [list, allC, activeC, pendingC, inactiveC] = await Promise.all([
+        gql(PROPERTIES_LIST, { filter, pagination: { page, pageSize } }),
+        gql(PROPERTY_COUNT_BY_STATUS, { status: null }),
+        gql(PROPERTY_COUNT_BY_STATUS, { status: 'ACTIVE' }),
+        gql(PROPERTY_COUNT_BY_STATUS, { status: 'PENDING_REVIEW' }),
+        gql(PROPERTY_COUNT_BY_STATUS, { status: 'INACTIVE' }),
+      ]);
+      setItems(list.properties.items);
+      setTotalCount(list.properties.pageInfo.totalCount);
+      setCounts({
+        all: allC.properties.pageInfo.totalCount,
+        active: activeC.properties.pageInfo.totalCount,
+        pending: pendingC.properties.pageInfo.totalCount,
+        inactive: inactiveC.properties.pageInfo.totalCount,
+      });
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }, [search, filterStatus, filterType, filterCity, page]);
 
-  const counts = { all:data.length, pending:data.filter(p=>p.status==='pending').length, featured:data.filter(p=>p.badge==='featured').length };
+  useEffect(() => { load(); }, [load]);
+
+  async function approve(id) {
+    try { await gql(SET_PROPERTY_STATUS, { id, status: 'ACTIVE' }); toast('Property approved'); load(); }
+    catch (err) { toast(err.message, 'danger'); }
+  }
+  async function toggleFeatured(p) {
+    try { await gql(SET_PROPERTY_FEATURED, { id: p.id, isFeatured: !p.isFeatured }); toast(p.isFeatured ? 'Un-featured' : 'Marked as featured'); load(); }
+    catch (err) { toast(err.message, 'danger'); }
+  }
+  async function del(id) {
+    if (!confirm('Delete this property?')) return;
+    try { await gql(DELETE_PROPERTY, { id }); toast('Property deleted', 'danger'); load(); }
+    catch (err) { toast(err.message, 'danger'); }
+  }
+  async function saveEdit(form) {
+    try {
+      await gql(UPDATE_PROPERTY, { id: modal.id, input: {
+        title: form.title, listingType: modal.listingType || 'SALE', propertyType: form.propertyType,
+        bhk: form.bhk || null, city: form.city, pricePaise: form.pricePaise, builderName: form.builderName,
+      }});
+      toast('Property updated');
+      setModal(null);
+      load();
+    } catch (err) { toast(err.message, 'danger'); }
+  }
 
   return (
     <div>
-      {modal && <Modal prop={modal} onClose={()=>setModal(null)} onSave={saveModal}/>}
+      {modal && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit}/>}
       <div className="page-header">
-        <div><h1>Properties</h1><p>Manage all property listings across cities</p></div>
-        <div className="page-header-actions">
-          {selected.length>0 && <button className="btn btn-danger btn-sm" onClick={deleteSelected}><i className="ti ti-trash"></i> Delete ({selected.length})</button>}
-          <button className="btn btn-outline btn-sm"><i className="ti ti-download"></i> Export</button>
-          <button className="btn btn-primary" onClick={()=>setModal({name:'',city:'Bengaluru',type:'Apartment',bhk:'2 BHK',price:'',owner:'',status:'pending',badge:''})}><i className="ti ti-plus"></i> Add Property</button>
-        </div>
+        <div><h1>Properties</h1><p>Review, moderate, and manage listings submitted by franchises</p></div>
       </div>
 
       <div className="grid-4 mb-20">
-        {[{l:'Total',v:data.length},{l:'Active',v:data.filter(p=>p.status==='active').length},{l:'Pending',v:data.filter(p=>p.status==='pending').length},{l:'Inactive',v:data.filter(p=>p.status==='inactive').length}].map(s=>(
-          <div className="card" key={s.l} style={{padding:'16px 20px'}}><div className="stat-num" style={{fontSize:22}}>{s.v}</div><div className="stat-label">{s.l} Properties</div></div>
-        ))}
-      </div>
-
-      <div className="tab-bar">
-        {[['all','All Listings',counts.all],['pending','Pending Review',counts.pending],['featured','Featured',counts.featured]].map(([k,l,c])=>(
-          <button key={k} className={`tab-item ${tab===k?'active':''}`} onClick={()=>setTab(k)}>
-            {l} <span style={{marginLeft:4,background:'var(--border)',borderRadius:10,padding:'1px 7px',fontSize:11}}>{c}</span>
-          </button>
+        {[{l:'Total',v:counts.all},{l:'Active',v:counts.active},{l:'Pending Review',v:counts.pending},{l:'Inactive',v:counts.inactive}].map(s=>(
+          <div className="card" key={s.l} style={{padding:'16px 20px'}}><div className="stat-num" style={{fontSize:22}}>{s.v}</div><div className="stat-label">{s.l}</div></div>
         ))}
       </div>
 
       <div className="card mb-16"><div className="card-body" style={{padding:'14px 16px'}}>
         <div className="search-filter-bar">
-          <div className="input-icon-wrap" style={{flex:1,maxWidth:280}}><i className="ti ti-search"></i><input className="form-control" placeholder="Search…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-          <select className="form-control" style={{width:130}} value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="all">All Status</option><option value="active">Active</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select>
-          <select className="form-control" style={{width:130}} value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="all">All Types</option><option value="Apartment">Apartment</option><option value="Villa">Villa</option><option value="Plot">Plot</option><option value="Commercial">Commercial</option></select>
-          <select className="form-control" style={{width:130}} value={filterCity} onChange={e=>setFilterCity(e.target.value)}><option value="all">All Cities</option>{['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad'].map(c=><option key={c}>{c}</option>)}</select>
-          <button className="btn btn-ghost btn-sm" onClick={()=>{setSearch('');setFilterStatus('all');setFilterType('all');setFilterCity('all');}}><i className="ti ti-x"></i> Clear</button>
+          <div className="input-icon-wrap" style={{flex:1,maxWidth:280}}><i className="ti ti-search"></i><input className="form-control" placeholder="Search title, locality, builder…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></div>
+          <select className="form-control" style={{width:150}} value={filterStatus} onChange={e=>{setFilterStatus(e.target.value);setPage(1);}}><option value="all">All Status</option>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>
+          <select className="form-control" style={{width:150}} value={filterType} onChange={e=>{setFilterType(e.target.value);setPage(1);}}><option value="all">All Types</option>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select>
+          <select className="form-control" style={{width:150}} value={filterCity} onChange={e=>{setFilterCity(e.target.value);setPage(1);}}><option value="all">All Cities</option>{CITIES.map(c=><option key={c}>{c}</option>)}</select>
+          <button className="btn btn-ghost btn-sm" onClick={()=>{setSearch('');setFilterStatus('all');setFilterType('all');setFilterCity('all');setPage(1);}}><i className="ti ti-x"></i> Clear</button>
         </div>
       </div></div>
 
@@ -108,37 +139,49 @@ export default function PropertiesPage() {
         <div className="table-wrap">
           <table className="data-table">
             <thead><tr>
-              <th><input type="checkbox" checked={selected.length===filtered.length&&filtered.length>0} onChange={toggleAll}/></th>
-              <th>Property</th><th>City</th><th>Type</th><th>Price</th><th>Views</th><th>Leads</th><th>Status</th><th>Badge</th><th>Actions</th>
+              <th>Property</th><th>Franchise</th><th>City</th><th>Type</th><th>Price</th><th>Views</th><th>Leads</th><th>Status</th><th>Badges</th><th>Actions</th>
             </tr></thead>
             <tbody>
-              {filtered.length===0
-                ? <tr><td colSpan={10}><div className="empty-state" style={{padding:32}}><i className="ti ti-building"></i><p>No properties found</p></div></td></tr>
-                : filtered.map(p=>(
-                  <tr key={p.id}>
-                    <td><input type="checkbox" checked={selected.includes(p.id)} onChange={()=>toggleSelect(p.id)}/></td>
-                    <td><div className="fw">{p.name}</div><div className="text-muted">{p.owner}</div></td>
-                    <td>{p.city}</td>
-                    <td>{p.type} · {p.bhk}</td>
-                    <td style={{fontWeight:700}}>{p.price}</td>
-                    <td>{p.views.toLocaleString()}</td>
-                    <td>{p.leads}</td>
-                    <td><span className={`badge badge-${p.status==='active'?'success':p.status==='pending'?'warning':'navy'}`}>{p.status}</span></td>
-                    <td>{p.badge?<span className={`badge badge-${p.badge==='featured'?'warning':'success'}`}>{p.badge}</span>:<span style={{color:'var(--text3)'}}>—</span>}</td>
-                    <td>
-                      <div style={{display:'flex',gap:4}}>
-                        {p.status==='pending'&&<button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>updateStatus(p.id,'active')}><i className="ti ti-check"></i></button>}
-                        <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal({...p})}><i className="ti ti-edit"></i></button>
-                        <button className="btn btn-danger btn-sm btn-icon" title="Delete" onClick={()=>deleteItem(p.id)}><i className="ti ti-trash"></i></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              }
+              {loading && <tr><td colSpan={10}><div className="empty-state" style={{padding:32}}><i className="ti ti-loader-2" style={{animation:'spin 1s linear infinite'}}></i><p>Loading…</p></div></td></tr>}
+              {!loading && items.length===0 && <tr><td colSpan={10}><div className="empty-state" style={{padding:32}}><i className="ti ti-building"></i><p>No properties found</p></div></td></tr>}
+              {!loading && items.map(p=>(
+                <tr key={p.id}>
+                  <td><div className="fw">{p.title}</div><div className="text-muted">{p.builderName}</div></td>
+                  <td>{p.tenant?.name || '—'}</td>
+                  <td>{p.city}</td>
+                  <td>{p.propertyType}{p.bhk ? ` · ${p.bhk}` : ''}</td>
+                  <td style={{fontWeight:700}}>{p.priceDisplay}</td>
+                  <td>{p.viewCount.toLocaleString()}</td>
+                  <td>{p.leadCount}</td>
+                  <td><span className={`badge ${STATUS_BADGE[p.status]||'badge-navy'}`}>{p.status}</span></td>
+                  <td>
+                    <div style={{display:'flex',gap:4,flexWrap:'wrap'}}>
+                      {p.isFeatured && <span className="badge badge-warning">Featured</span>}
+                      {p.isVerified && <span className="badge badge-success">Verified</span>}
+                      {!p.isFeatured && !p.isVerified && <span style={{color:'var(--text3)'}}>—</span>}
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{display:'flex',gap:4}}>
+                      {p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
+                      <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>
+                      <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal(p)}><i className="ti ti-edit"></i></button>
+                      <button className="btn btn-danger btn-sm btn-icon" title="Delete" onClick={()=>del(p.id)}><i className="ti ti-trash"></i></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
-        <div className="card-footer"><span className="text-muted">Showing {filtered.length} of {data.length} properties</span></div>
+        <div className="card-footer" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <span className="text-muted">Showing {items.length} of {totalCount} properties</span>
+          <div style={{display:'flex',gap:6}}>
+            <button className="btn btn-outline btn-sm" disabled={page===1} onClick={()=>setPage(p=>p-1)}>← Prev</button>
+            <button className="btn btn-primary btn-sm">{page}</button>
+            <button className="btn btn-outline btn-sm" disabled={page*pageSize>=totalCount} onClick={()=>setPage(p=>p+1)}>Next →</button>
+          </div>
+        </div>
       </div>
     </div>
   );
