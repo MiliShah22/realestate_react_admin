@@ -34,42 +34,42 @@ const PLATFORM_NAV = [
   },
 ];
 
-// Organization (franchise) accounts: direct links into the tabs of their
-// own MyOrganizationPage via ?tab=, rather than one combined nav item —
-// each of these is a first-class destination in the sidebar.
+// Organization (franchise) accounts manage everything for THEIR company from here. Items are
+// hidden when the account's role lacks the module's `view` permission (the API enforces it anyway).
 const ORG_NAV = [
+  { section: 'MAIN', items: [{ key: '/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' }] },
   {
-    section: 'MAIN',
+    section: 'REAL ESTATE',
     items: [
-      { key: '/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' },
+      { key: '/projects',   label: 'Projects',          icon: 'ti-building-skyscraper', perm: 'projects.view' },
+      { key: '/inventory',  label: 'Unit Inventory',    icon: 'ti-layout-grid',         perm: 'inventory.view' },
+      { key: '/leads',      label: 'Leads',             icon: 'ti-users-group',         perm: 'leads.view' },
+      { key: '/properties', label: 'Property Listings', icon: 'ti-home',                perm: 'properties.view' },
+      { key: '/reports',    label: 'Reports',           icon: 'ti-chart-bar',           perm: 'reports.view' },
     ],
   },
   {
     section: 'ORGANIZATION',
     items: [
-      { key: '/organization?tab=profile',  label: 'My Franchise',        icon: 'ti-building-store' },
-      { key: '/organization?tab=branches', label: 'Branches',            icon: 'ti-building-bank' },
-      { key: '/organization?tab=projects', label: 'Projects',            icon: 'ti-building-skyscraper' },
-      { key: '/organization?tab=roles',    label: 'Roles & Permissions', icon: 'ti-shield' },
-      { key: '/organization?tab=team',     label: 'Team',                icon: 'ti-users' },
+      { key: '/organization?tab=profile',  label: 'Company Profile',     icon: 'ti-building-store', perm: 'company.view' },
+      { key: '/organization?tab=branches', label: 'Branches',            icon: 'ti-building-bank',  perm: 'branches.view' },
+      { key: '/organization?tab=roles',    label: 'Roles & Permissions', icon: 'ti-shield',         perm: 'roles.view' },
+      { key: '/organization?tab=team',     label: 'Team',                icon: 'ti-users',          perm: 'users.view' },
     ],
   },
-  {
-    section: 'SYSTEM',
-    items: [
-      { key: '/settings', label: 'Settings', icon: 'ti-settings' },
-    ],
-  },
+  { section: 'SYSTEM', items: [{ key: '/settings', label: 'Settings', icon: 'ti-settings' }] },
 ];
 
 export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { admin, logout } = useAuth();
+  const { admin, logout, can } = useAuth();
   const { mini, mobileOpen, closeMobile } = useSidebar();
 
   const isPlatform = admin && PLATFORM_ROLES.includes(admin.role);
-  const NAV = isPlatform ? PLATFORM_NAV : ORG_NAV;
+  const NAV = (isPlatform ? PLATFORM_NAV : ORG_NAV)
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || can(i.perm)) }))
+    .filter((g) => g.items.length);
 
   function handleNav(key) {
     navigate(key);
@@ -94,6 +94,11 @@ export default function Sidebar() {
           <div className="logo-icon">E</div>
           <div className="logo-text">Esta<span>tiq</span> <span style={{ fontSize: 11, opacity: 0.5 }}>{isPlatform ? 'Admin' : 'Org'}</span></div>
         </div>
+        {!isPlatform && admin?.tenant?.name && !mini && (
+          <div style={{ padding: '8px 16px 4px', fontSize: 12, color: 'rgba(255,255,255,.75)' }} title="Signed in to organization">
+            <i className="ti ti-building-community" style={{ marginRight: 6 }}></i>{admin.tenant.name}
+          </div>
+        )}
 
         <nav className="sidebar-nav">
           {NAV.map(group => (

@@ -37,7 +37,7 @@ export default function LoginPage() {
         <div className="login-logo">
           <div className="login-logo-icon"><span>E</span></div>
           <h1>Estatiq Admin</h1>
-          <p>Property Management Panel</p>
+          <p>Sign in with your organization account</p>
         </div>
 
         {error && (
@@ -75,7 +75,7 @@ export default function LoginPage() {
         </form>
 
         <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--text3)', marginTop: 16 }}>
-          Estatiq Admin Panel v1.0 · Restricted Access Only
+          Organization accounts manage their own company · Restricted Access Only
         </p>
       </div>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>

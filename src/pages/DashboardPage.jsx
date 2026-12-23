@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { gql } from '../lib/api.js';
-import { DASHBOARD_STATS, MONTHLY_METRICS, PROPERTY_TYPE_BREAKDOWN, RECENT_PROPERTIES, RECENT_LEADS } from '../lib/queries.js';
-import { useToast } from '../context/AppContext.jsx';
+import { PROJECTS_LIST, DASHBOARD_STATS, MONTHLY_METRICS, PROPERTY_TYPE_BREAKDOWN, RECENT_PROPERTIES, RECENT_LEADS } from '../lib/queries.js';
+import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
 
 const BADGE_MAP = { ACTIVE:'badge-success', PENDING_REVIEW:'badge-warning', DRAFT:'badge-navy', INACTIVE:'badge-navy', REJECTED:'badge-danger', SOLD:'badge-success', ARCHIVED:'badge-navy', NEW:'badge-rose', CONTACTED:'badge-warning', FOLLOW_UP:'badge-warning', CONVERTED:'badge-success', LOST:'badge-danger' };
 
@@ -41,6 +41,9 @@ const Tip = ({ active, payload, label }) => {
 
 export default function DashboardPage() {
   const toast = useToast();
+  const { admin, can } = useAuth();
+  const isPlatform = PLATFORM_ROLES.includes(admin?.role);
+  const [inv, setInv] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [stats, setStats] = useState(null);
@@ -63,6 +66,13 @@ export default function DashboardPage() {
           gql(RECENT_LEADS, { pagination: { page: 1, pageSize: 6 } }),
         ]);
         if (cancelled) return;
+        if (!isPlatform && admin?.tenant?.id && can('projects.view')) {
+          try {
+            const pr = (await gql(PROJECTS_LIST, { tenantId: admin.tenant.id, filter: {}, pagination: { page: 1, pageSize: 100 } })).projects;
+            const sum = (k) => pr.items.reduce((a, p) => a + (p[k] || 0), 0);
+            setInv({ projects: pr.pageInfo.totalCount, units: sum('unitCount'), available: sum('availableUnitCount'), sold: sum('soldUnitCount') });
+          } catch { /* optional widget */ }
+        }
         setStats(dash.dashboardStats);
         setMonthly(months.monthlyMetrics.map(m => ({
           month: m.month.split(' ')[0],
@@ -96,15 +106,22 @@ export default function DashboardPage() {
     { label:'Total Properties', value: stats.totalProperties.toLocaleString(), icon:'ti-building',       color:'si-blue' },
     { label:'Active Users',     value: stats.activeUsers.toLocaleString(),     icon:'ti-users',          color:'si-green' },
     { label:'Revenue (Month)',  value:`₹${paiseToLakhs(stats.monthlyRevenuePaise)}L`, icon:'ti-currency-rupee', color:'si-gold' },
-    { label:'Pending Reviews',  value: stats.pendingReviews,                   icon:'ti-clock',          color:'si-red' },
-    { label:'Franchises',       value: stats.franchiseCount,                   icon:'ti-building-store', color:'si-navy' },
+    ...(isPlatform ? [
+      { label:'Pending Reviews',  value: stats.pendingReviews,                 icon:'ti-clock',          color:'si-red' },
+      { label:'Franchises',       value: stats.franchiseCount,                 icon:'ti-building-store', color:'si-navy' },
+    ] : []),
     { label:'New Leads (30d)',  value: stats.newLeads,                         icon:'ti-user-star',      color:'si-sage' },
+    ...(inv ? [
+      { label:'Projects',         value: inv.projects,                         icon:'ti-building-skyscraper', color:'si-navy' },
+      { label:'Units Available',  value: `${inv.available} / ${inv.units}`,    icon:'ti-layout-grid',    color:'si-green' },
+      { label:'Units Sold',       value: inv.sold,                             icon:'ti-circle-check',   color:'si-red' },
+    ] : []),
   ];
 
   return (
     <div>
       <div className="page-header">
-        <div><h1>Dashboard</h1><p>Welcome back! Here's what's happening with Estatiq today.</p></div>
+        <div><h1>Dashboard</h1><p>{isPlatform ? "Welcome back! Here's what's happening with Estatiq today." : `Welcome back${admin?.name ? `, ${admin.name}` : ''}! Here's what's happening at ${admin?.tenant?.name || 'your organization'}.`}</p></div>
       </div>
 
       <div className="grid-4 mb-20">{kpis.map(k => <KpiCard key={k.label} item={k} />)}</div>

@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, ToastProvider, SidebarProvider, useAuth, PLATFORM_ROLES } from './context/AppContext.jsx';
+import { AuthProvider, ToastProvider, SidebarProvider, useAuth, PLATFORM_ROLES, ORGANIZATION_ROLES } from './context/AppContext.jsx';
 import Layout from './components/Layout.jsx';
 import LoginPage       from './pages/LoginPage.jsx';
 import DashboardPage   from './pages/DashboardPage.jsx';
@@ -8,6 +8,8 @@ import ProjectsPage     from './pages/ProjectsPage.jsx';
 import ProjectDetailPage from './pages/ProjectDetailPage.jsx';
 import OrganizationPage  from './pages/OrganizationPage.jsx';
 import MyOrganizationPage from './pages/MyOrganizationPage.jsx';
+import OrgProjectsPage from './pages/OrgProjectsPage.jsx';
+import InventoryPage from './pages/InventoryPage.jsx';
 import UsersPage       from './pages/UsersPage.jsx';
 import FranchisesPage  from './pages/FranchisesPage.jsx';
 import LeadsPage       from './pages/LeadsPage.jsx';
@@ -38,6 +40,11 @@ function Guard({ children, roles }) {
   return children;
 }
 
+function ProjectsRoute() {
+  const { admin } = useAuth();
+  return PLATFORM_ROLES.includes(admin.role) ? <ProjectsPage /> : <OrgProjectsPage />;
+}
+
 function AdminRoutes() {
   return (
     <Routes>
@@ -49,11 +56,17 @@ function AdminRoutes() {
       <Route path="/franchises" element={<Guard roles={PLATFORM_ROLES}><Layout><FranchisesPage /></Layout></Guard>} />
       <Route path="/franchises/:id/organization" element={<Guard roles={PLATFORM_ROLES}><Layout><OrganizationPage /></Layout></Guard>} />
       <Route path="/users"      element={<Guard roles={PLATFORM_ROLES}><Layout><UsersPage      /></Layout></Guard>} />
-      <Route path="/properties" element={<Guard roles={PLATFORM_ROLES}><Layout><PropertiesPage /></Layout></Guard>} />
-      <Route path="/leads"      element={<Guard roles={PLATFORM_ROLES}><Layout><LeadsPage      /></Layout></Guard>} />
       <Route path="/reviews"    element={<Guard roles={PLATFORM_ROLES}><Layout><ReviewsPage    /></Layout></Guard>} />
-      <Route path="/reports"    element={<Guard roles={PLATFORM_ROLES}><Layout><ReportsPage    /></Layout></Guard>} />
-      <Route path="/projects"   element={<Guard roles={PLATFORM_ROLES}><Layout><ProjectsPage /></Layout></Guard>} />
+
+      {/* Shared by platform staff and organizations: the API scopes every query to the caller's company
+          (row-level security) and enforces the permission, so an organization only ever sees its own data. */}
+      <Route path="/properties" element={<Guard><Layout><PropertiesPage /></Layout></Guard>} />
+      <Route path="/leads"      element={<Guard><Layout><LeadsPage      /></Layout></Guard>} />
+      <Route path="/reports"    element={<Guard><Layout><ReportsPage    /></Layout></Guard>} />
+      <Route path="/projects"   element={<Guard><Layout><ProjectsRoute /></Layout></Guard>} />
+
+      {/* Organization workspace */}
+      <Route path="/inventory"  element={<Guard roles={ORGANIZATION_ROLES}><Layout><InventoryPage /></Layout></Guard>} />
 
       {/* Organization (franchise) self-service */}
       <Route path="/organization" element={<Guard><Layout><MyOrganizationPage /></Layout></Guard>} />

@@ -14,6 +14,7 @@ const ROUTE_LABELS = {
   '/users':        ['Users'],
   '/franchises':   ['Organization Management'],
   '/organization': ['My Organization'],
+  '/inventory':    ['Unit Inventory'],
   '/leads':        ['Leads'],
   '/reviews':      ['Reviews'],
   '/reports':      ['Reports'],
@@ -53,7 +54,7 @@ export default function Topbar() {
 
       {/* Breadcrumb */}
       <div className="topbar-breadcrumb">
-        <span>Admin</span>
+        <span>{admin && !['SUPER_ADMIN','SUPPORT_AGENT'].includes(admin.role) ? (admin.tenant?.name || 'Organization') : 'Admin'}</span>
         <i className="ti ti-chevron-right" style={{ fontSize: 12 }}></i>
         <span className="active">{labels[0]}</span>
       </div>

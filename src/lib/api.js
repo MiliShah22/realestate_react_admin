@@ -93,7 +93,7 @@ export async function gql(query, variables = {}) {
 // ── File upload / secure download (REST; GraphQL only carries the metadata) ──
 export const API_ORIGIN = API_URL.replace(/\/graphql\/?$/, '');
 
-async function authFetch(url, init = {}) {
+export async function authFetch(url, init = {}) {
   const send = (token) => fetch(url, { ...init, headers: { ...(init.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   let res = await send(getTokens()?.accessToken);
   if (res.status === 401 && getTokens()?.refreshToken) {
@@ -122,4 +122,38 @@ export async function fetchFileBlob(url) {
   const res = await authFetch(url);
   if (!res.ok) throw new GraphQLApiError(`Could not load file (${res.status})`, 'NOT_FOUND');
   return res.blob();
+}
+
+/** Uploads a unit image/document. kind = image | document. meta: { label, docType, altText } */
+export async function uploadUnitFile(unitId, kind, file, meta = {}) {
+  const headers = { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) };
+  if (meta.label) headers['X-Label'] = encodeURIComponent(meta.label);
+  if (meta.docType) headers['X-Doc-Type'] = meta.docType;
+  if (meta.altText) headers['X-Alt-Text'] = encodeURIComponent(meta.altText);
+  const res = await authFetch(`${API_ORIGIN}/upload/unit/${unitId}/${kind}`, { method: 'POST', headers, body: file });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new GraphQLApiError(json.error?.message || `Upload failed (${res.status})`, json.error?.code);
+  return json;
+}
+
+/** Downloads an authenticated REST file (Excel export/template, private files) via a temporary link. */
+export async function downloadAuthFile(pathOrUrl, filename) {
+  const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${API_ORIGIN}${pathOrUrl}`;
+  const res = await authFetch(url);
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    throw new GraphQLApiError(j.error?.message || `Download failed (${res.status})`, j.error?.code);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** Excel import. dryRun=true validates only. Returns the server's row-level report. */
+export async function importInventoryFile(projectId, file, dryRun) {
+  const res = await authFetch(`${API_ORIGIN}/inventory/import/${projectId}?dryRun=${dryRun ? 'true' : 'false'}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new GraphQLApiError(json.error?.message || `Import failed (${res.status})`, json.error?.code);
+  return json;
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { gql } from '../lib/api.js';
 import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY } from '../lib/queries.js';
-import { useToast } from '../context/AppContext.jsx';
+import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
 
 const CITIES = ['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad','Delhi','Chennai'];
 const TYPES = ['APARTMENT','VILLA','PLOT','COMMERCIAL','OFFICE','PG_ROOM'];
@@ -42,6 +42,8 @@ function EditModal({ prop, onClose, onSave }) {
 
 export default function PropertiesPage() {
   const toast = useToast();
+  const { admin } = useAuth();
+  const isPlatform = PLATFORM_ROLES.includes(admin?.role);   // approve / feature are platform moderation actions
   const [items, setItems] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [counts, setCounts] = useState({ all:0, active:0, pending:0, inactive:0 });
@@ -163,8 +165,8 @@ export default function PropertiesPage() {
                   </td>
                   <td>
                     <div style={{display:'flex',gap:4}}>
-                      {p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
-                      <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>
+                      {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
+                      {isPlatform && <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>}
                       <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal(p)}><i className="ti ti-edit"></i></button>
                       <button className="btn btn-danger btn-sm btn-icon" title="Delete" onClick={()=>del(p.id)}><i className="ti ti-trash"></i></button>
                     </div>

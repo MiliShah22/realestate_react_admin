@@ -22,9 +22,9 @@ export const inr = (paise) => {
   if (r >= 1e5) return `₹${(r / 1e5).toFixed(2)} L`;
   return `₹${r.toLocaleString('en-IN')}`;
 };
-const fmtSize = (b) => (b == null ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+export const fmtSize = (b) => (b == null ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-function Modal({ title, onClose, children, footer, wide }) {
+export function Modal({ title, onClose, children, footer, wide }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={wide ? { maxWidth: 760 } : undefined}>
@@ -35,8 +35,8 @@ function Modal({ title, onClose, children, footer, wide }) {
     </div>
   );
 }
-const Field = ({ label, children, full }) => <div className="form-group" style={full ? { gridColumn: '1/-1' } : undefined}><label className="form-label">{label}</label>{children}</div>;
-const Spinner = () => <div className="empty-state" style={{ padding: 28 }}><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }}></i><p>Loading…</p></div>;
+export const Field = ({ label, children, full }) => <div className="form-group" style={full ? { gridColumn: '1/-1' } : undefined}><label className="form-label">{label}</label>{children}</div>;
+export const Spinner = () => <div className="empty-state" style={{ padding: 28 }}><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }}></i><p>Loading…</p></div>;
 
 /* ═══════════ Project create / edit form ═══════════ */
 export function ProjectFormModal({ project, branches, managers, cities, onClose, onSave }) {

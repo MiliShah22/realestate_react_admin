@@ -4,7 +4,7 @@ import { gql } from '../lib/api.js';
 import {
   PROJECT_DETAIL, UPDATE_PROJECT, SET_PROJECT_STATUS, SET_PROJECT_CONSTRUCTION_STAGE, PUBLISH_PROJECT, DELETE_PROJECT,
   CREATE_TOWER, UPDATE_TOWER, DELETE_TOWER, CREATE_WING, UPDATE_WING, DELETE_WING,
-  CREATE_FLOOR, CREATE_FLOORS, UPDATE_FLOOR, DELETE_FLOOR, CREATE_UNIT, SET_UNIT_STATUS, DELETE_UNIT,
+  CREATE_FLOOR, CREATE_FLOORS, UPDATE_FLOOR, DELETE_FLOOR,
   BRANCHES_LIST, TEAM_MEMBERS,
 } from '../lib/queries.js';
 import { useToast, useAuth } from '../context/AppContext.jsx';
@@ -13,50 +13,11 @@ import {
   PROJECT_STATUSES, STATUS_BADGE, TOWER_STATUSES, pretty,
 } from '../components/ProjectManagement.jsx';
 import { CITIES } from '../components/OrgManagement.jsx';
+import { InventoryPanel, StatusChip, UnitDrawer } from '../components/Inventory.jsx';
 
 const STAGES = ['PLANNING','FOUNDATION','PLINTH','STRUCTURE','BRICK_WORK','ELECTRICAL','PLASTER','PAINTING','POSSESSION','COMPLETED'];
-const UNIT_STATUSES = ['AVAILABLE','RESERVED','BOOKED','SOLD','BLOCKED','HOLD','CANCELLED'];
-const UNIT_STATUS_BADGE = { AVAILABLE:'badge-success', RESERVED:'badge-warning', BOOKED:'badge-warning', SOLD:'badge-navy', BLOCKED:'badge-danger', HOLD:'badge-danger', CANCELLED:'badge-danger' };
 const PROPERTY_TYPES = ['APARTMENT','VILLA','PLOT','COMMERCIAL','OFFICE','PG_ROOM'];
 
-function UnitModal({ onClose, onSave }) {
-  const [form, setForm] = useState({ unitNo:'', propertyType:'APARTMENT', unitType:'', areaSqft:'', carpetAreaSqft:'', superBuiltupSqft:'', facing:'', price:'', plc:'', parkingCount:'0' });
-  const set = (k,v) => setForm(f=>({...f,[k]:v}));
-  return (
-    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal">
-        <div className="modal-header"><span className="modal-title">Add Unit</span><button className="modal-close" onClick={onClose}><i className="ti ti-x"></i></button></div>
-        <div className="modal-body">
-          <div className="grid-2" style={{gap:14}}>
-            <div className="form-group"><label className="form-label">Unit No</label><input className="form-control" value={form.unitNo} onChange={e=>set('unitNo',e.target.value)} placeholder="A-1204"/></div>
-            <div className="form-group"><label className="form-label">Type</label><select className="form-control" value={form.propertyType} onChange={e=>set('propertyType',e.target.value)}>{PROPERTY_TYPES.map(t=><option key={t}>{t}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">Unit Type (BHK)</label><input className="form-control" value={form.unitType} onChange={e=>set('unitType',e.target.value)} placeholder="2 BHK"/></div>
-            <div className="form-group"><label className="form-label">Facing</label><input className="form-control" value={form.facing} onChange={e=>set('facing',e.target.value)} placeholder="North East"/></div>
-            <div className="form-group"><label className="form-label">Area (sqft)</label><input className="form-control" type="number" value={form.areaSqft} onChange={e=>set('areaSqft',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Carpet Area (sqft)</label><input className="form-control" type="number" value={form.carpetAreaSqft} onChange={e=>set('carpetAreaSqft',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Super Built-up (sqft)</label><input className="form-control" type="number" value={form.superBuiltupSqft} onChange={e=>set('superBuiltupSqft',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Parking Count</label><input className="form-control" type="number" value={form.parkingCount} onChange={e=>set('parkingCount',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">Price (₹)</label><input className="form-control" type="number" value={form.price} onChange={e=>set('price',e.target.value)}/></div>
-            <div className="form-group"><label className="form-label">PLC (₹)</label><input className="form-control" type="number" value={form.plc} onChange={e=>set('plc',e.target.value)} placeholder="Preferred location charge"/></div>
-          </div>
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-outline" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!form.unitNo || !form.price} onClick={()=>onSave({
-            unitNo: form.unitNo, propertyType: form.propertyType, unitType: form.unitType || null,
-            areaSqft: form.areaSqft ? Number(form.areaSqft) : null,
-            carpetAreaSqft: form.carpetAreaSqft ? Number(form.carpetAreaSqft) : null,
-            superBuiltupSqft: form.superBuiltupSqft ? Number(form.superBuiltupSqft) : null,
-            facing: form.facing || null,
-            pricePaise: Math.round(Number(form.price) * 100),
-            plcPaise: form.plc ? Math.round(Number(form.plc) * 100) : 0,
-            parkingCount: Number(form.parkingCount) || 0,
-          })}>Add Unit</button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
@@ -65,10 +26,10 @@ export default function ProjectDetailPage() {
   const { can } = useAuth();
   const canEdit = can('projects.edit');
   const canDelete = can('projects.delete');
-  const canUnits = can('inventory.create');
-  const [project, setProject] = useState(null);
+    const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('overview');
+  const [openUnit, setOpenUnit] = useState(null);
   const [expandTower, setExpandTower] = useState(null);
   const [expandFloor, setExpandFloor] = useState(null);
   const [wingFilter, setWingFilter] = useState({});
@@ -101,7 +62,7 @@ export default function ProjectDetailPage() {
   if (loading) return <div className="empty-state" style={{padding:60}}><i className="ti ti-loader-2" style={{fontSize:28,animation:'spin 1s linear infinite'}}></i><p>Loading project…</p></div>;
   if (!project) return <div className="empty-state" style={{padding:60}}><i className="ti ti-alert-circle"></i><p>Project not found</p></div>;
 
-  const TABS = [['overview','Overview','ti-layout-dashboard'],['structure','Structure & Inventory','ti-building-skyscraper'],['media','Images & Videos','ti-photo'],['documents','Documents','ti-files']];
+  const TABS = [['overview','Overview','ti-layout-dashboard'],['structure','Structure','ti-building-skyscraper'],['inventory','Inventory','ti-layout-grid'],['media','Images & Videos','ti-photo'],['documents','Documents','ti-files']];
 
   return (
     <div>
@@ -111,7 +72,6 @@ export default function ProjectDetailPage() {
       {modal?.type === 'floor' && <FloorModal floor={modal.floor} wings={modal.tower.wings} onClose={()=>setModal(null)}
         onSave={(input)=>run(()=>modal.floor ? gql(UPDATE_FLOOR,{id:modal.floor.id,input}) : gql(CREATE_FLOOR,{towerId:modal.tower.id,input}), modal.floor ? 'Floor updated' : 'Floor added')}
         onSaveRange={(input)=>run(()=>gql(CREATE_FLOORS,{towerId:modal.tower.id,input}), (r)=>`${r.createFloors.length} floor(s) created (existing ones skipped)`)} />}
-      {modal?.type === 'unit' && <UnitModal onClose={()=>setModal(null)} onSave={(input)=>run(()=>gql(CREATE_UNIT,{floorId:modal.floor.id,input}),'Unit added')} />}
 
       <div className="page-header">
         <div>
@@ -156,6 +116,8 @@ export default function ProjectDetailPage() {
         <ProjectInfo p={project} />
       </>)}
 
+      {tab==='inventory' && <InventoryPanel key={`${id}-${tab}`} projectId={id} />}
+      {openUnit && <UnitDrawer unitId={openUnit} onClose={()=>setOpenUnit(null)} onChanged={load} />}
       {tab==='media' && <MediaPanel projectId={id} />}
       {tab==='documents' && <DocumentsPanel projectId={id} />}
 
@@ -212,7 +174,6 @@ export default function ProjectDetailPage() {
                         {floor.wing && <span className="badge badge-navy">{floor.wing.name}</span>}
                         <span className="text-muted" style={{fontSize:12}}>#{floor.floorNumber} · {floor.unitCount} units</span>
                         <span style={{marginLeft:'auto',display:'flex',gap:6}}>
-                          {canUnits && <button className="btn btn-outline btn-sm" onClick={(e)=>{e.stopPropagation();setModal({type:'unit',floor});}}><i className="ti ti-plus"></i> Unit</button>}
                           {canEdit && <button className="btn btn-outline btn-sm btn-icon" onClick={(e)=>{e.stopPropagation();setModal({type:'floor',tower,floor});}}><i className="ti ti-edit"></i></button>}
                           {can('projects.delete') && <button className="btn btn-danger btn-sm btn-icon" onClick={(e)=>{e.stopPropagation(); if (confirm('Delete this floor?')) run(()=>gql(DELETE_FLOOR,{id:floor.id}),'Floor deleted');}}><i className="ti ti-trash"></i></button>}
                         </span>
@@ -227,8 +188,8 @@ export default function ProjectDetailPage() {
                                 <td className="fw">{u.unitNo}</td><td>{u.unitType || u.propertyType}</td>
                                 <td>{u.areaSqft ? `${u.areaSqft} sqft` : '—'}</td><td>{u.carpetAreaSqft ? `${u.carpetAreaSqft} sqft` : '—'}</td>
                                 <td>{u.facing || '—'}</td><td style={{fontWeight:700}}>{u.priceDisplay}</td><td>{u.parkingCount}</td>
-                                <td><select className={`badge ${UNIT_STATUS_BADGE[u.status]}`} value={u.status} onChange={(e)=>run(()=>gql(SET_UNIT_STATUS,{id:u.id,status:e.target.value}),`Unit status → ${e.target.value}`)} style={{border:'none',cursor:'pointer',fontWeight:600,fontSize:11,background:'transparent',padding:'3px 6px'}}>{UNIT_STATUSES.map((s)=><option key={s} value={s}>{s}</option>)}</select></td>
-                                <td><button className="btn btn-ghost btn-sm btn-icon" style={{color:'var(--danger)'}} onClick={()=>{ if (confirm('Delete this unit?')) run(()=>gql(DELETE_UNIT,{id:u.id}),'Unit deleted'); }}><i className="ti ti-trash"></i></button></td>
+                                <td><StatusChip status={u.status} small /></td>
+                                <td><button className="btn btn-outline btn-sm" onClick={()=>setOpenUnit(u.id)}>Open</button></td>
                               </tr>
                             ))}
                           </tbody>

@@ -53,13 +53,13 @@ export default function ReportsPage() {
         const [m, c, r, p] = await Promise.all([
           gql(MONTHLY_METRICS, { months }),
           gql(CITY_METRICS),
-          gql(REVENUE_BREAKDOWN),
+          gql(REVENUE_BREAKDOWN).catch(() => null),   // platform-only: organizations don't get platform revenue
           gql(PROPERTY_TYPE_BREAKDOWN),
         ]);
         if (cancelled) return;
         setMonthly(m.monthlyMetrics.map(x => ({ month: x.month.split(' ')[0], revenue: paiseToLakhs(x.revenuePaise), leads: x.leads, properties: x.propertiesListed })));
         setCities(c.cityMetrics.map(x => ({ city: x.city, listings: x.listings, leads: x.leads, revenue: paiseToLakhs(x.revenuePaise) })));
-        setRevenue(r.revenueBreakdown);
+        setRevenue(r ? r.revenueBreakdown : null);
         setPieData(p.propertyTypeBreakdown.map(x => ({ name: PROPERTY_TYPE_LABELS[x.propertyType] || x.propertyType, value: x.percentage })));
       } catch (err) {
         toast(err.message, 'danger');
@@ -89,9 +89,13 @@ export default function ReportsPage() {
 
       <div className="grid-4 mb-20">
         {[
-          {label:'Total Revenue (period)',  val: paiseToInr(revenue.totalRevenuePaise), icon:'ti-currency-rupee', color:'si-primary'},
-          {label:'Subscription Revenue',     val: paiseToInr(revenue.subscriptionRevenuePaise), icon:'ti-credit-card', color:'si-blue'},
-          {label:'Commission Revenue',       val: paiseToInr(revenue.commissionRevenuePaise), icon:'ti-percentage', color:'si-green'},
+          ...(revenue ? [
+            {label:'Total Revenue (period)',  val: paiseToInr(revenue.totalRevenuePaise), icon:'ti-currency-rupee', color:'si-primary'},
+            {label:'Subscription Revenue',     val: paiseToInr(revenue.subscriptionRevenuePaise), icon:'ti-credit-card', color:'si-blue'},
+            {label:'Commission Revenue',       val: paiseToInr(revenue.commissionRevenuePaise), icon:'ti-percentage', color:'si-green'},
+          ] : [
+            {label:'Listings (top cities)',   val: cities.reduce((s,c)=>s+c.listings,0).toLocaleString(), icon:'ti-building', color:'si-primary'},
+          ]),
           {label:'Leads (period)',           val: monthly.reduce((s,m)=>s+m.leads,0).toLocaleString(), icon:'ti-user-star', color:'si-gold'},
         ].map(s => (
           <div className="stat-card" key={s.label}>

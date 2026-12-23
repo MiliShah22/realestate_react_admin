@@ -417,6 +417,12 @@ export const CREATE_FLOORS = `mutation($towerId: ID!, $input: FloorRangeInput!) 
 export const UPDATE_FLOOR = `mutation($id: ID!, $input: FloorUpdateInput!) { updateFloor(id: $id, input: $input) { id } }`;
 export const DELETE_FLOOR = `mutation($id: ID!) { deleteFloor(id: $id) { success } }`;
 
+const UNIT_CORE = `
+  id unitNo projectId projectName towerId towerName wingId wingName floorNumber propertyType configuration
+  carpetAreaSqft builtUpAreaSqft superBuiltupSqft facing description
+  pricePaise plcPaise additionalChargesPaise totalPricePaise priceDisplay parkingCount status version statusChangedAt allowedTransitions
+`;
+
 export const CREATE_UNIT = `
   mutation CreateUnit($floorId: ID!, $input: UnitInput!) {
     createUnit(floorId: $floorId, input: $input) { id unitNo }
@@ -424,20 +430,71 @@ export const CREATE_UNIT = `
 `;
 
 export const UPDATE_UNIT = `
-  mutation UpdateUnit($id: ID!, $input: UnitInput!) {
-    updateUnit(id: $id, input: $input) { id }
+  mutation UpdateUnit($id: ID!, $input: UnitUpdateInput!) {
+    updateUnit(id: $id, input: $input) { id version }
   }
 `;
 
+// The ONLY way to change a unit's status — the backend validates, locks and records history.
 export const SET_UNIT_STATUS = `
-  mutation SetUnitStatus($id: ID!, $status: UnitStatusEnum!) {
-    setUnitStatus(id: $id, status: $status) { id status }
+  mutation SetUnitStatus($id: ID!, $status: UnitStatusEnum!, $details: UnitStatusDetailsInput) {
+    setUnitStatus(id: $id, status: $status, details: $details) { id status version }
   }
 `;
 
 export const DELETE_UNIT = `
   mutation DeleteUnit($id: ID!) {
     deleteUnit(id: $id) { success message }
+  }
+`;
+
+export const BULK_CREATE_UNITS = `
+  mutation BulkCreateUnits($input: BulkUnitsInput!) {
+    bulkCreateUnits(input: $input) { created skipped skippedUnitNos }
+  }
+`;
+export const REMOVE_UNIT_IMAGE = `mutation($id: ID!) { removeUnitImage(id: $id) { success } }`;
+export const REMOVE_UNIT_DOCUMENT = `mutation($id: ID!) { removeUnitDocument(id: $id) { success } }`;
+
+const SUMMARY = `total totalValuePaise availableValuePaise soldValuePaise byStatus { status count valuePaise }`;
+export const INVENTORY_VIEW = `
+  query InventoryView($projectId: ID!, $filter: UnitFilterInput) {
+    inventoryView(projectId: $projectId, filter: $filter) {
+      projectId projectName summary { ${SUMMARY} }
+      towers { id name code summary { total }
+        floors { id floorNumber label wingId wingName summary { total }
+          units { id unitNo configuration status totalPricePaise priceDisplay superBuiltupSqft facing } } }
+    }
+  }
+`;
+export const INVENTORY_REPORT = `
+  query InventoryReport($projectId: ID!, $towerId: ID) {
+    inventoryReport(projectId: $projectId, towerId: $towerId) {
+      generatedAt projectName summary { ${SUMMARY} }
+      byTower { key label total available reserved booked sold blocked hold cancelled totalValuePaise availableValuePaise soldValuePaise soldPercent }
+      byFloor { key label total available reserved booked sold blocked hold cancelled totalValuePaise availableValuePaise soldValuePaise soldPercent }
+      byConfiguration { key label total available reserved booked sold blocked hold cancelled totalValuePaise availableValuePaise soldValuePaise soldPercent }
+    }
+  }
+`;
+export const UNITS_LIST = `
+  query UnitsList($filter: UnitFilterInput, $pagination: PaginationInput) {
+    units(filter: $filter, pagination: $pagination) {
+      items { id unitNo towerName wingName floorNumber configuration propertyType superBuiltupSqft facing totalPricePaise status parkingCount }
+      pageInfo { totalCount page pageSize hasNextPage }
+    }
+  }
+`;
+export const UNIT_DETAIL = `
+  query UnitDetail($id: ID!) {
+    unit(id: $id) {
+      ${UNIT_CORE}
+      activeHold { id kind status customerName customerPhone tokenAmountPaise expiresAt notes createdAt createdByName }
+      statusHistory(limit: 100) { id fromStatus toStatus reason changedByName createdAt }
+      priceHistory(limit: 50) { id oldPricePaise newPricePaise oldPlcPaise newPlcPaise oldAdditionalPaise newAdditionalPaise reason changedByName createdAt }
+      images { id url altText isCover mimeType sizeBytes originalName }
+      documents { id url label docType mimeType sizeBytes originalName createdAt }
+    }
   }
 `;
 
