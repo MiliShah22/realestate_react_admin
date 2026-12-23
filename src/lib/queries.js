@@ -699,3 +699,19 @@ export const DELETE_USER = `
     deleteUser(id: $id) { success message }
   }
 `;
+
+// ── Organization dashboard ────────────────────────────
+export const COMPANY_INVENTORY = `
+  query CompanyInventory {
+    companyInventory {
+      projectCount
+      summary { ${'total'} byStatus { status count } }
+      byProject { projectId name code total available reserved booked sold blocked hold cancelled totalValuePaise soldValuePaise }
+    }
+  }
+`;
+export const INVENTORY_ACTIVITY = `
+  query InventoryActivity($limit: Int) {
+    inventoryActivity(limit: $limit) { id unitId unitNo projectId projectName towerName fromStatus toStatus reason changedByName createdAt }
+  }
+`;

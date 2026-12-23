@@ -3,6 +3,7 @@ import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import { gql } from '../lib/api.js';
 import { PROJECTS_LIST, DASHBOARD_STATS, MONTHLY_METRICS, PROPERTY_TYPE_BREAKDOWN, RECENT_PROPERTIES, RECENT_LEADS } from '../lib/queries.js';
 import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
+import OrgDashboardPage from './OrgDashboardPage.jsx';
 
 const BADGE_MAP = { ACTIVE:'badge-success', PENDING_REVIEW:'badge-warning', DRAFT:'badge-navy', INACTIVE:'badge-navy', REJECTED:'badge-danger', SOLD:'badge-success', ARCHIVED:'badge-navy', NEW:'badge-rose', CONTACTED:'badge-warning', FOLLOW_UP:'badge-warning', CONVERTED:'badge-success', LOST:'badge-danger' };
 
@@ -39,7 +40,7 @@ const Tip = ({ active, payload, label }) => {
   );
 };
 
-export default function DashboardPage() {
+function PlatformDashboard() {
   const toast = useToast();
   const { admin, can } = useAuth();
   const isPlatform = PLATFORM_ROLES.includes(admin?.role);
@@ -239,4 +240,9 @@ export default function DashboardPage() {
       </div>
     </div>
   );
+}
+
+export default function DashboardPage() {
+  const { admin } = useAuth();
+  return PLATFORM_ROLES.includes(admin?.role) ? <PlatformDashboard /> : <OrgDashboardPage />;
 }
