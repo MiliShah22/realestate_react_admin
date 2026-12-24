@@ -231,13 +231,14 @@ input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--primary); 
    MODAL
 ══════════════════════════════ */
 .modal-overlay { position: fixed; inset: 0; background: rgba(26,10,16,0.55); z-index: 500; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal { background: #fff; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+.modal { background: #fff; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); width: 100%; max-width: 520px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--border); }
 .modal-title { font-size: 16px; font-weight: 700; }
 .modal-close { width: 30px; height: 30px; border-radius: 6px; background: var(--bg); border: none; display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--text2); cursor: pointer; }
 .modal-close:hover { background: var(--danger-bg); color: var(--danger); }
-.modal-body { padding: 20px; }
-.modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+.modal-body { padding: 20px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-shrink: 0; background: #fff; }
+.modal-header { flex-shrink: 0; }
 
 /* ══════════════════════════════
    TOAST
@@ -416,3 +417,27 @@ input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--primary); 
 
 /* topbar toggle matches accent */
 .topbar-toggle:hover { background: var(--primary) !important; color: #fff !important; }
+
+
+/* ── forms: sections, validation ── */
+.form-section { padding: 0 0 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border); }
+.form-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.form-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 13px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 0.5px; }
+.form-section-title i { font-size: 16px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.form-grid > .form-group { margin-bottom: 0; min-width: 0; }
+.form-label .req { color: var(--danger); }
+.form-control.invalid { border-color: var(--danger); background: #fff9f9; }
+.form-control.invalid:focus { box-shadow: 0 0 0 3px rgba(220,38,38,0.10); }
+.form-error { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 12px; color: var(--danger); }
+.form-hint { margin-top: 5px; font-size: 11.5px; color: var(--text3); }
+.form-alert { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 16px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--danger-bg); color: var(--danger); font-size: 13px; font-weight: 500; }
+.form-footer-note { margin-right: auto; font-size: 12.5px; color: var(--danger); font-weight: 600; }
+textarea.form-control { resize: vertical; line-height: 1.5; }
+@media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .form-grid > .form-group { grid-column: auto !important; } }
+
+.list-toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.list-toolbar .form-control { width: auto; min-width: 140px; }
+.list-toolbar .form-control.search { flex: 1 1 220px; max-width: 320px; }
+.list-toolbar-action { margin-left: auto; white-space: nowrap; }
+@media (max-width: 640px) { .list-toolbar .form-control { flex: 1 1 100%; max-width: none; } .list-toolbar-action { width: 100%; margin-left: 0; } }

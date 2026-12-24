@@ -715,3 +715,14 @@ export const INVENTORY_ACTIVITY = `
     inventoryActivity(limit: $limit) { id unitId unitNo projectId projectName towerName fromStatus toStatus reason changedByName createdAt }
   }
 `;
+
+export const CREATE_PROPERTY = `
+  mutation CreateProperty($input: PropertyInput!) {
+    createProperty(input: $input) { id title status }
+  }
+`;
+export const SUBMIT_PROPERTY = `
+  mutation SubmitProperty($id: ID!) {
+    submitPropertyForReview(id: $id) { id status }
+  }
+`;

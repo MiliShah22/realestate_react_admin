@@ -66,7 +66,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div>
-      {modal?.type === 'project' && <ProjectFormModal project={project} branches={branches} managers={managers} cities={CITIES} onClose={()=>setModal(null)} onSave={(input)=>run(()=>gql(UPDATE_PROJECT,{id,input}),'Project updated')} />}
+      {modal?.type === 'project' && <ProjectFormModal project={project} branches={branches} managers={managers} cities={CITIES} onClose={()=>setModal(null)} onSave={async (input)=>{ await gql(UPDATE_PROJECT,{id,input}); toast('Project updated'); setModal(null); await load(); }} />}
       {modal?.type === 'tower' && <TowerModal tower={modal.tower} onClose={()=>setModal(null)} onSave={(input)=>run(()=>modal.tower ? gql(UPDATE_TOWER,{id:modal.tower.id,input}) : gql(CREATE_TOWER,{projectId:id,input}), modal.tower ? 'Tower updated' : 'Tower added')} />}
       {modal?.type === 'wing' && <WingModal wing={modal.wing} onClose={()=>setModal(null)} onSave={(input)=>run(()=>modal.wing ? gql(UPDATE_WING,{id:modal.wing.id,input}) : gql(CREATE_WING,{towerId:modal.tower.id,input}), modal.wing ? 'Wing updated' : 'Wing added')} />}
       {modal?.type === 'floor' && <FloorModal floor={modal.floor} wings={modal.tower.wings} onClose={()=>setModal(null)}

@@ -24,27 +24,86 @@ export const inr = (paise) => {
 };
 export const fmtSize = (b) => (b == null ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-export function Modal({ title, onClose, children, footer, wide }) {
+export function Modal({ title, onClose, children, footer, wide, bodyRef }) {
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={wide ? { maxWidth: 760 } : undefined}>
-        <div className="modal-header"><span className="modal-title">{title}</span><button className="modal-close" onClick={onClose}><i className="ti ti-x"></i></button></div>
-        <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>{children}</div>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title} style={wide ? { maxWidth: 760 } : undefined}>
+        <div className="modal-header"><span className="modal-title">{title}</span><button className="modal-close" aria-label="Close" onClick={onClose}><i className="ti ti-x"></i></button></div>
+        <div className="modal-body" ref={bodyRef}>{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>
   );
 }
-export const Field = ({ label, children, full }) => <div className="form-group" style={full ? { gridColumn: '1/-1' } : undefined}><label className="form-label">{label}</label>{children}</div>;
+export const Field = ({ label, children, full, required, error, hint }) => (
+  <div className="form-group" style={full ? { gridColumn: '1/-1' } : undefined}>
+    <label className="form-label">{label}{required && <span className="req" title="Required"> *</span>}</label>
+    {children}
+    {error ? <div className="form-error"><i className="ti ti-alert-circle"></i>{error}</div> : hint ? <div className="form-hint">{hint}</div> : null}
+  </div>
+);
 export const Spinner = () => <div className="empty-state" style={{ padding: 28 }}><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }}></i><p>Loading…</p></div>;
 
 /* ═══════════ Project create / edit form ═══════════ */
+const CODE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const URL_RE = /^https?:\/\/[^\s]{3,500}$/i;
+const RERA_RE = /^[A-Za-z0-9/\-. ]{4,60}$/;
+
+/** Mirrors the API rules so people get field-level messages before anything is sent. The API still re-checks everything. */
+export function validateProject(f, { branches = [], managers = [] } = {}) {
+  const e = {};
+  const name = f.name.trim();
+  if (!name) e.name = 'Project name is required.';
+  else if (name.length < 3) e.name = 'Use at least 3 characters.';
+  else if (name.length > 200) e.name = 'Keep the name under 200 characters.';
+  const code = f.code.trim();
+  if (code && (code.length < 2 || code.length > 30 || !CODE_RE.test(code))) e.code = '2–30 letters, digits, "-" or "_" (no spaces).';
+  if (!f.branchId) e.branchId = 'Choose the branch that runs this project.';
+  else if (!branches.some((b) => b.id === f.branchId)) e.branchId = 'Choose an active branch.';
+  if (f.managerId && !managers.some((m) => m.id === f.managerId)) e.managerId = 'Choose a team member from the list.';
+  if (!f.city.trim()) e.city = 'City is required.';
+  else if (f.city.trim().length > 100) e.city = 'Too long (max 100).';
+  if (f.addressLine.length > 300) e.addressLine = 'Max 300 characters.';
+  if (f.locality.length > 150) e.locality = 'Max 150 characters.';
+  if (f.state.length > 100) e.state = 'Max 100 characters.';
+  if (f.pincode.trim() && !/^\d{6}$/.test(f.pincode.trim())) e.pincode = 'Pincode must be 6 digits.';
+  const lat = f.latitude === '' ? null : Number(f.latitude); const lng = f.longitude === '' ? null : Number(f.longitude);
+  if (lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) e.latitude = 'Between -90 and 90.';
+  if (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180)) e.longitude = 'Between -180 and 180.';
+  if (!e.latitude && !e.longitude && (lat === null) !== (lng === null)) e[lat === null ? 'latitude' : 'longitude'] = 'Enter both latitude and longitude, or neither.';
+  if (f.startDate && f.expectedCompletionDate && f.expectedCompletionDate < f.startDate) e.expectedCompletionDate = 'Cannot be before the start date.';
+  if (f.reraNumber.trim() && !RERA_RE.test(f.reraNumber.trim())) e.reraNumber = '4–60 characters: letters, digits, / - . and spaces.';
+  if (f.reraAuthority.length > 120) e.reraAuthority = 'Max 120 characters.';
+  if (f.reraRegisteredOn && f.reraValidUntil && f.reraValidUntil < f.reraRegisteredOn) e.reraValidUntil = 'Cannot be before the registration date.';
+  if (f.reraUrl.trim() && !URL_RE.test(f.reraUrl.trim())) e.reraUrl = 'Must start with http:// or https://';
+  const mp = f.masterPlanUrl.trim();
+  if (mp && !URL_RE.test(mp) && !/^\/files\/(document|image)\/[0-9a-f-]{36}$/i.test(mp)) e.masterPlanUrl = 'Must start with http:// or https://';
+  if (f.description.length > 5000) e.description = 'Max 5000 characters.';
+  const am = f.amenities.split('\n').map((x) => x.trim()).filter(Boolean);
+  if (am.some((a) => a.length > 80)) e.amenities = 'Each amenity must be at most 80 characters.';
+  else if (am.length > 60) e.amenities = 'At most 60 amenities.';
+  const badLine = f.specifications.split('\n').map((l, i) => [l, i + 1]).find(([l]) => l.trim() && !(l.indexOf(':') > 0 && l.slice(l.indexOf(':') + 1).trim()));
+  if (badLine) e.specifications = `Line ${badLine[1]} must look like "name: value".`;
+  return e;
+}
+
+export const F = ({ s, k, label, full, req, hint, children }) => <Field label={label} full={full} required={req} error={s(k)} hint={hint}>{children}</Field>;
+
+export function Section({ icon, title, children }) {
+  return (
+    <section className="form-section">
+      <h4 className="form-section-title"><i className={`ti ${icon}`}></i>{title}</h4>
+      <div className="form-grid">{children}</div>
+    </section>
+  );
+}
+
 export function ProjectFormModal({ project, branches, managers, cities, onClose, onSave }) {
   const edit = !!project;
   const [f, setF] = useState({
-    name: project?.name || '', code: project?.code || '', branchId: project?.branch?.id || branches[0]?.id || '', managerId: project?.manager?.id || '',
+    name: project?.name || '', code: project?.code || '', branchId: project?.branch?.id || (branches.length === 1 ? branches[0].id : (branches.find((b) => b.isHeadOffice)?.id || branches[0]?.id || '')), managerId: project?.manager?.id || '',
     status: project?.status || 'PLANNING', description: project?.description || '',
-    city: project?.city || cities[0], locality: project?.locality || '', addressLine: project?.addressLine || '', state: project?.state || '', pincode: project?.pincode || '',
+    city: project?.city || '', locality: project?.locality || '', addressLine: project?.addressLine || '', state: project?.state || '', pincode: project?.pincode || '',
     latitude: project?.latitude ?? '', longitude: project?.longitude ?? '',
     startDate: project?.startDate || '', expectedCompletionDate: project?.expectedCompletionDate || '',
     reraNumber: project?.reraNumber || '', reraAuthority: project?.reraAuthority || '', reraRegisteredOn: project?.reraRegisteredOn || '', reraValidUntil: project?.reraValidUntil || '', reraUrl: project?.reraUrl || '',
@@ -52,17 +111,33 @@ export function ProjectFormModal({ project, branches, managers, cities, onClose,
     amenities: (project?.amenities || []).join('\n'),
     specifications: Object.entries(project?.specifications || {}).map(([k, v]) => `${k}: ${v}`).join('\n'),
   });
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const inp = (k, props = {}) => <input className="form-control" value={f[k]} onChange={(e) => set(k, e.target.value)} {...props} />;
+  const [touched, setTouched] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [serverErr, setServerErr] = useState('');
+  const bodyRef = useRef(null);
 
-  function submit() {
+  const errors = validateProject(f, { branches, managers });
+  const show = (k) => ((submitted || touched[k]) ? errors[k] : undefined);
+  const set = (k, v) => { setServerErr(''); setF((x) => ({ ...x, [k]: v })); };
+  const blur = (k) => setTouched((t) => ({ ...t, [k]: true }));
+  const ctl = (k, props = {}) => <input className={`form-control${show(k) ? ' invalid' : ''}`} value={f[k]} onChange={(e) => set(k, e.target.value)} onBlur={() => blur(k)} {...props} />;
+
+  async function submit() {
+    setSubmitted(true);
+    const keys = Object.keys(errors);
+    if (keys.length) {
+      setServerErr('');
+      requestAnimationFrame(() => bodyRef.current?.querySelector('.form-control.invalid')?.focus());
+      return;
+    }
     const specs = {};
     for (const line of f.specifications.split('\n')) {
       const i = line.indexOf(':'); if (i > 0 && line.slice(i + 1).trim()) specs[line.slice(0, i).trim()] = line.slice(i + 1).trim();
     }
-    const nul = (v) => (v === '' ? null : v);
+    const nul = (v) => { const t = typeof v === 'string' ? v.trim() : v; return t === '' ? null : t; };
     const input = {
-      name: f.name.trim(), city: f.city, branchId: f.branchId, managerId: nul(f.managerId), status: f.status,
+      name: f.name.trim(), city: f.city.trim(), branchId: f.branchId, managerId: nul(f.managerId), status: f.status,
       description: nul(f.description), locality: nul(f.locality), addressLine: nul(f.addressLine), state: nul(f.state), pincode: nul(f.pincode),
       latitude: f.latitude === '' ? null : Number(f.latitude), longitude: f.longitude === '' ? null : Number(f.longitude),
       startDate: nul(f.startDate), expectedCompletionDate: nul(f.expectedCompletionDate),
@@ -71,50 +146,52 @@ export function ProjectFormModal({ project, branches, managers, cities, onClose,
       amenities: f.amenities.split('\n').map((x) => x.trim()).filter(Boolean), specifications: specs,
     };
     if (f.code.trim()) input.code = f.code.trim();
-    onSave(input);
+    setSaving(true); setServerErr('');
+    try { await onSave(input); }
+    catch (err) { setServerErr(err.message || 'Could not save the project.'); bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }
+    finally { setSaving(false); }
   }
 
+  const errCount = submitted ? Object.keys(errors).length : 0;
   return (
-    <Modal wide title={edit ? 'Edit Project' : 'New Project'} onClose={onClose} footer={<>
-      <button className="btn btn-outline" onClick={onClose}>Cancel</button>
-      <button className="btn btn-primary" disabled={!f.name.trim() || !f.city || !f.branchId} onClick={submit}>{edit ? 'Save Changes' : 'Create Project'}</button>
+    <Modal wide title={edit ? 'Edit Project' : 'New Project'} onClose={saving ? () => {} : onClose} bodyRef={bodyRef} footer={<>
+      {errCount > 0 && <span className="form-footer-note">{errCount} field{errCount > 1 ? 's' : ''} need attention</span>}
+      <button className="btn btn-outline" disabled={saving} onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" disabled={saving || branches.length === 0} onClick={submit}>{saving ? 'Saving…' : edit ? 'Save Changes' : 'Create Project'}</button>
     </>}>
-      {branches.length === 0 ? <div className="empty-state" style={{ padding: 20 }}><i className="ti ti-alert-triangle"></i><p>Add a branch first — every project belongs to one.</p></div> : (<>
-        <h4 style={{ margin: '0 0 8px' }}>Basics</h4>
-        <div className="grid-2" style={{ gap: 14 }}>
-          <Field label="Project Name" full>{inp('name', { placeholder: 'Sunrise Heights' })}</Field>
-          <Field label="Project Code">{inp('code', { placeholder: edit ? '' : 'Auto (PRJ-0001) if empty' })}</Field>
-          <Field label="Status"><select className="form-control" value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s} value={s}>{pretty(s)}</option>)}</select></Field>
-          <Field label="Branch"><select className="form-control" value={f.branchId} onChange={(e) => set('branchId', e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isHeadOffice ? ' (HQ)' : ''}</option>)}</select></Field>
-          <Field label="Project Manager"><select className="form-control" value={f.managerId} onChange={(e) => set('managerId', e.target.value)}><option value="">Unassigned</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
-          <Field label="Start Date">{inp('startDate', { type: 'date' })}</Field>
-          <Field label="Expected Completion">{inp('expectedCompletionDate', { type: 'date' })}</Field>
-          <Field label="Description" full><textarea className="form-control" rows={3} value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
-        </div>
-        <h4 style={{ margin: '14px 0 8px' }}>Location</h4>
-        <div className="grid-2" style={{ gap: 14 }}>
-          <Field label="Address" full>{inp('addressLine')}</Field>
-          <Field label="Locality">{inp('locality')}</Field>
-          <Field label="City"><select className="form-control" value={f.city} onChange={(e) => set('city', e.target.value)}>{[...new Set([...cities, f.city])].map((c) => <option key={c}>{c}</option>)}</select></Field>
-          <Field label="State">{inp('state')}</Field>
-          <Field label="Pincode">{inp('pincode')}</Field>
-          <Field label="Latitude">{inp('latitude', { type: 'number', step: 'any' })}</Field>
-          <Field label="Longitude">{inp('longitude', { type: 'number', step: 'any' })}</Field>
-        </div>
-        <h4 style={{ margin: '14px 0 8px' }}>RERA</h4>
-        <div className="grid-2" style={{ gap: 14 }}>
-          <Field label="RERA Registration No.">{inp('reraNumber')}</Field>
-          <Field label="RERA Authority">{inp('reraAuthority', { placeholder: 'e.g. K-RERA' })}</Field>
-          <Field label="Registered On">{inp('reraRegisteredOn', { type: 'date' })}</Field>
-          <Field label="Valid Until">{inp('reraValidUntil', { type: 'date' })}</Field>
-          <Field label="RERA Page URL" full>{inp('reraUrl', { placeholder: 'https://…' })}</Field>
-        </div>
-        <h4 style={{ margin: '14px 0 8px' }}>Amenities, specifications &amp; master plan</h4>
-        <div className="grid-2" style={{ gap: 14 }}>
-          <Field label="Amenities (one per line)"><textarea className="form-control" rows={5} value={f.amenities} onChange={(e) => set('amenities', e.target.value)} placeholder={'Clubhouse\nSwimming pool\nGym'} /></Field>
-          <Field label="Specifications (name: value, one per line)"><textarea className="form-control" rows={5} value={f.specifications} onChange={(e) => set('specifications', e.target.value)} placeholder={'Structure: RCC framed\nFlooring: Vitrified tiles'} /></Field>
-          <Field label="Master plan link (or upload one under Documents)" full>{inp('masterPlanUrl', { placeholder: 'https://…' })}</Field>
-        </div>
+      {branches.length === 0 ? <div className="empty-state" style={{ padding: 20 }}><i className="ti ti-alert-triangle"></i><p>Add an active branch first — every project belongs to one.</p></div> : (<>
+        {serverErr && <div className="form-alert"><i className="ti ti-alert-circle"></i><span>{serverErr}</span></div>}
+        <Section icon="ti-info-circle" title="Basics">
+          <F s={show} k="name" label="Project Name" req full>{ctl('name', { placeholder: 'Sunrise Heights', maxLength: 200, autoFocus: true })}</F>
+          <F s={show} k="code" label="Project Code" hint={edit ? undefined : 'Leave empty to auto-generate (PRJ-0001…)'}>{ctl('code', { placeholder: edit ? '' : 'e.g. SUN-01', maxLength: 30 })}</F>
+          <F s={show} k="status" label="Status"><select className="form-control" value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s} value={s}>{pretty(s)}</option>)}</select></F>
+          <F s={show} k="branchId" label="Branch" req><select className={`form-control${show('branchId') ? ' invalid' : ''}`} value={f.branchId} onChange={(e) => set('branchId', e.target.value)} onBlur={() => blur('branchId')}><option value="" disabled>Select a branch…</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isHeadOffice ? ' (HQ)' : ''}</option>)}</select></F>
+          <F s={show} k="managerId" label="Project Manager"><select className={`form-control${show('managerId') ? ' invalid' : ''}`} value={f.managerId} onChange={(e) => set('managerId', e.target.value)}><option value="">Unassigned</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></F>
+          <F s={show} k="startDate" label="Start Date">{ctl('startDate', { type: 'date' })}</F>
+          <F s={show} k="expectedCompletionDate" label="Expected Completion">{ctl('expectedCompletionDate', { type: 'date', min: f.startDate || undefined })}</F>
+          <F s={show} k="description" label="Description" full hint={`${f.description.length}/5000`}><textarea className={`form-control${show('description') ? ' invalid' : ''}`} rows={3} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="A short overview buyers will see" /></F>
+        </Section>
+        <Section icon="ti-map-pin" title="Location">
+          <F s={show} k="addressLine" label="Address" full>{ctl('addressLine', { placeholder: 'Street / plot / survey number', maxLength: 300 })}</F>
+          <F s={show} k="locality" label="Locality">{ctl('locality', { maxLength: 150 })}</F>
+          <F s={show} k="city" label="City" req>{ctl('city', { list: 'project-cities', placeholder: 'Choose or type a city', maxLength: 100 })}<datalist id="project-cities">{cities.map((c) => <option key={c} value={c} />)}</datalist></F>
+          <F s={show} k="state" label="State">{ctl('state', { maxLength: 100 })}</F>
+          <F s={show} k="pincode" label="Pincode">{ctl('pincode', { inputMode: 'numeric', maxLength: 6, placeholder: '560001' })}</F>
+          <F s={show} k="latitude" label="Latitude">{ctl('latitude', { type: 'number', step: 'any', placeholder: '12.9716' })}</F>
+          <F s={show} k="longitude" label="Longitude">{ctl('longitude', { type: 'number', step: 'any', placeholder: '77.5946' })}</F>
+        </Section>
+        <Section icon="ti-certificate" title="RERA">
+          <F s={show} k="reraNumber" label="RERA Registration No.">{ctl('reraNumber', { maxLength: 60 })}</F>
+          <F s={show} k="reraAuthority" label="RERA Authority">{ctl('reraAuthority', { placeholder: 'e.g. K-RERA', maxLength: 120 })}</F>
+          <F s={show} k="reraRegisteredOn" label="Registered On">{ctl('reraRegisteredOn', { type: 'date' })}</F>
+          <F s={show} k="reraValidUntil" label="Valid Until">{ctl('reraValidUntil', { type: 'date', min: f.reraRegisteredOn || undefined })}</F>
+          <F s={show} k="reraUrl" label="RERA Page URL" full>{ctl('reraUrl', { placeholder: 'https://…' })}</F>
+        </Section>
+        <Section icon="ti-list-details" title="Amenities, specifications & master plan">
+          <F s={show} k="amenities" label="Amenities" hint="One per line"><textarea className={`form-control${show('amenities') ? ' invalid' : ''}`} rows={5} value={f.amenities} onChange={(e) => set('amenities', e.target.value)} onBlur={() => blur('amenities')} placeholder={'Clubhouse\nSwimming pool\nGym'} /></F>
+          <F s={show} k="specifications" label="Specifications" hint="name: value, one per line"><textarea className={`form-control${show('specifications') ? ' invalid' : ''}`} rows={5} value={f.specifications} onChange={(e) => set('specifications', e.target.value)} onBlur={() => blur('specifications')} placeholder={'Structure: RCC framed\nFlooring: Vitrified tiles'} /></F>
+          <F s={show} k="masterPlanUrl" label="Master plan link" full hint="Or upload a file later under Documents">{ctl('masterPlanUrl', { placeholder: 'https://…' })}</F>
+        </Section>
       </>)}
     </Modal>
   );

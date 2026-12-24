@@ -47,25 +47,23 @@ export function ProjectsTab({ tenantId }) {
   useEffect(() => { const h = setTimeout(load, q ? 300 : 0); return () => clearTimeout(h); }, [load]);
 
   async function createProject(input) {
-    try {
-      const data = await gql(CREATE_PROJECT, { tenantId, input });
-      toast('Project created');
-      setModal(false);
-      navigate(`/projects/${data.createProject.id}`);
-    } catch (err) { toast(err.message, 'danger'); }
+    // errors propagate to the form, which shows them inline
+    const data = await gql(CREATE_PROJECT, { tenantId, input });
+    toast('Project created');
+    setModal(false);
+    navigate(`/projects/${data.createProject.id}`);
   }
 
   return (
     <div>
       {modal && <ProjectFormModal branches={branches} managers={managers} cities={CITIES} onClose={()=>setModal(false)} onSave={createProject}/>}
-      <div style={{display:'flex',gap:10,marginBottom:14,flexWrap:'wrap',alignItems:'center'}}>
-        <input className="form-control" style={{maxWidth:240}} placeholder="Search name, code, locality, RERA…" value={q} onChange={e=>setQ(e.target.value)}/>
-        <select className="form-control" style={{maxWidth:150}} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{PROJECT_STATUSES.map(s=><option key={s} value={s}>{pretty(s)}</option>)}</select>
-        <select className="form-control" style={{maxWidth:170}} value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">All branches</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>
-        {managers.length>0 && <select className="form-control" style={{maxWidth:170}} value={managerId} onChange={e=>setManagerId(e.target.value)}><option value="">Any manager</option>{managers.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}
-        <select className="form-control" style={{maxWidth:170}} value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="NEWEST">Newest first</option><option value="NAME">Name</option><option value="START_DATE">Start date</option><option value="COMPLETION_DATE">Completion date</option></select>
-        <div style={{flex:1}}/>
-        {can('projects.create') && <button className="btn btn-primary btn-sm" onClick={()=>setModal(true)}><i className="ti ti-plus"></i> New Project</button>}
+      <div className="list-toolbar">
+        <input className="form-control search" placeholder="Search name, code, locality, RERA…" value={q} onChange={e=>setQ(e.target.value)}/>
+        <select className="form-control" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{PROJECT_STATUSES.map(s=><option key={s} value={s}>{pretty(s)}</option>)}</select>
+        <select className="form-control" value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">All branches</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>
+        {managers.length>0 && <select className="form-control" value={managerId} onChange={e=>setManagerId(e.target.value)}><option value="">Any manager</option>{managers.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}
+        <select className="form-control" value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="NEWEST">Newest first</option><option value="NAME">Name</option><option value="START_DATE">Start date</option><option value="COMPLETION_DATE">Completion date</option></select>
+        {can('projects.create') && <button className="btn btn-primary list-toolbar-action" onClick={()=>setModal(true)}><i className="ti ti-plus"></i> New Project</button>}
       </div>
       {loading && <div className="empty-state" style={{padding:32}}><i className="ti ti-loader-2" style={{animation:'spin 1s linear infinite'}}></i><p>Loading…</p></div>}
       {!loading && items.length===0 && <div className="empty-state" style={{padding:32}}><i className="ti ti-building-skyscraper"></i><p>No projects match</p></div>}

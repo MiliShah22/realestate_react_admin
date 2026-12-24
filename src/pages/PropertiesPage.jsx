@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { gql } from '../lib/api.js';
-import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY } from '../lib/queries.js';
+import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY, CREATE_PROPERTY, SUBMIT_PROPERTY } from '../lib/queries.js';
+import { PropertyFormModal } from '../components/PropertyForm.jsx';
 import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
 
 const CITIES = ['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad','Delhi','Chennai'];
@@ -42,7 +43,7 @@ function EditModal({ prop, onClose, onSave }) {
 
 export default function PropertiesPage() {
   const toast = useToast();
-  const { admin } = useAuth();
+  const { admin, can } = useAuth();
   const isPlatform = PLATFORM_ROLES.includes(admin?.role);   // approve / feature are platform moderation actions
   const [items, setItems] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -97,6 +98,16 @@ export default function PropertiesPage() {
     try { await gql(SET_PROPERTY_FEATURED, { id: p.id, isFeatured: !p.isFeatured }); toast(p.isFeatured ? 'Un-featured' : 'Marked as featured'); load(); }
     catch (err) { toast(err.message, 'danger'); }
   }
+  async function submitForReview(id) {
+    if (!confirm('Submit this property for review? It goes live once approved.')) return;
+    try { await gql(SUBMIT_PROPERTY, { id }); toast('Submitted for review'); load(); }
+    catch (err) { toast(err.message, 'danger'); }
+  }
+  async function createNew(input) {
+    await gql(CREATE_PROPERTY, { input });   // errors show inside the form
+    toast('Property saved as draft');
+    setModal(null); setPage(1); setFilterStatus('all'); await load();
+  }
   async function del(id) {
     if (!confirm('Delete this property?')) return;
     try { await gql(DELETE_PROPERTY, { id }); toast('Property deleted', 'danger'); load(); }
@@ -116,9 +127,11 @@ export default function PropertiesPage() {
 
   return (
     <div>
-      {modal && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit}/>}
+      {modal === 'new' && <PropertyFormModal onClose={()=>setModal(null)} onSave={createNew}/>}
+      {modal && modal !== 'new' && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit}/>}
       <div className="page-header">
-        <div><h1>Properties</h1><p>Review, moderate, and manage listings submitted by franchises</p></div>
+        <div><h1>Properties</h1><p>{isPlatform ? 'Review, moderate, and manage listings submitted by franchises' : 'Add and manage your listings. New listings start as Draft; submit them for review to go live.'}</p></div>
+        {!isPlatform && can('properties.create') && <button className="btn btn-primary" onClick={()=>setModal('new')}><i className="ti ti-plus"></i> Add Property</button>}
       </div>
 
       <div className="grid-4 mb-20">
@@ -165,6 +178,7 @@ export default function PropertiesPage() {
                   </td>
                   <td>
                     <div style={{display:'flex',gap:4}}>
+                      {!isPlatform && p.status==='DRAFT' && can('properties.edit') && <button className="btn btn-outline btn-sm" title="Submit for review" onClick={()=>submitForReview(p.id)}>Submit</button>}
                       {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
                       {isPlatform && <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>}
                       <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal(p)}><i className="ti ti-edit"></i></button>
