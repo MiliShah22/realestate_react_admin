@@ -6,6 +6,7 @@ import {
   ROLES_LIST, PERMISSIONS_LIST, CREATE_ROLE, UPDATE_ROLE, SET_ROLE_PERMISSIONS, DELETE_ROLE,
   TEAM_MEMBERS, CREATE_TEAM_MEMBER, UPDATE_TEAM_MEMBER, SET_TEAM_MEMBER_ACTIVE, SET_USER_ACCESS, RESET_USER_PASSWORD, USER_ACTIVITY,
   PROJECTS_LIST,
+  TEAM_LOGIN_LINK, REGENERATE_LOGIN_LINK, SET_LOGIN_LINK_OPTIONS,
 } from '../lib/queries.js';
 import { useToast, useAuth } from '../context/AppContext.jsx';
 
@@ -405,14 +406,61 @@ export function RolesTab({ tenantId }) {
 }
 
 /* ══════════ Team ══════════ */
-function ShareTokenModal({ title, note, token, onClose }) {
-  const link = `${window.location.origin.replace(/admin.*/, '')}/reset-password?token=${token}`;
+const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
+const personalUrl = (slug) => `${window.location.origin}/t/${slug}`;
+const inviteUrl = (token) => `${window.location.origin}/invite/${token}`;
+
+function CopyRow({ label, value, hint }) {
+  const toast = useToast();
+  return (
+    <div className="form-group">
+      <label className="form-label">{label}</label>
+      <div style={{display:'flex',gap:8}}>
+        <input className="form-control" readOnly value={value} onFocus={e=>e.target.select()} style={{fontSize:12}}/>
+        <button className="btn btn-outline btn-sm" type="button" onClick={async()=>toast(await copyText(value) ? 'Link copied' : 'Select the link and copy it manually', 'info')}><i className="ti ti-copy"></i> Copy</button>
+      </div>
+      {hint && <div className="form-hint">{hint}</div>}
+    </div>
+  );
+}
+
+/** Shown once after adding a member / issuing a reset: the one-time invite link plus the member's personal sign-in link. */
+function ShareLinksModal({ title, note, token, loginSlug, onClose }) {
   return (
     <Modal title={title} onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Done</button>}>
-      <p style={{fontSize:13}}>{note}</p>
-      <div className="form-group"><label className="form-label">One-time token</label><input className="form-control" readOnly value={token} onFocus={e=>e.target.select()}/></div>
-      <button className="btn btn-outline btn-sm" onClick={()=>navigator.clipboard?.writeText(token)}><i className="ti ti-copy"></i> Copy token</button>
-      <p className="text-muted" style={{fontSize:11,marginTop:10}}>Shown only once. The user enters it on the “reset password” screen. {link ? '' : ''}</p>
+      <p style={{fontSize:13,marginTop:0,marginBottom:16}}>{note}</p>
+      {token && <CopyRow label="1. Invite link — sets their password" value={inviteUrl(token)} hint="One-time, valid for 24 hours. Shown only now; you can issue a new one from the member's link settings."/>}
+      {loginSlug && <CopyRow label={token ? '2. Personal sign-in link — they use this to sign in' : 'Personal sign-in link'} value={personalUrl(loginSlug)} hint="Only this member's account can sign in through it. You can view, replace or switch it off later from the link icon in the team list."/>}
+    </Modal>
+  );
+}
+
+function LoginLinkModal({ member, onClose, onIssueInvite }) {
+  const toast = useToast();
+  const [link, setLink] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { gql(TEAM_LOGIN_LINK, { userId: member.id }).then(d => setLink(d.teamLoginLink)).catch(e => setErr(e.message)); }, [member.id]);
+  async function act(fn, okMsg) {
+    setBusy(true); setErr('');
+    try { const d = await fn(); setLink(Object.values(d)[0]); toast(okMsg); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`Sign-in link — ${member.name}`} onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Close</button>}>
+      {err && <div className="form-alert"><i className="ti ti-alert-circle"></i><span>{err}</span></div>}
+      {!link && !err && <Spinner/>}
+      {link && <>
+        <CopyRow label="Personal sign-in link" value={link.loginSlug ? personalUrl(link.loginSlug) : ''} hint="Send this only to the member. Only their own account can sign in through it."/>
+        <div style={{display:'flex',flexDirection:'column',gap:10,margin:'4px 0 16px'}}>
+          <label style={{fontSize:13,display:'flex',gap:8,alignItems:'flex-start'}}><input type="checkbox" disabled={busy} checked={link.enabled} onChange={e=>act(()=>gql(SET_LOGIN_LINK_OPTIONS,{userId:member.id,enabled:e.target.checked}), e.target.checked?'Link switched on':'Link switched off')}/><span><b>Link is on</b><br/><span className="text-muted" style={{fontSize:12}}>Switch off to block sign-in through it without deleting the account.</span></span></label>
+          <label style={{fontSize:13,display:'flex',gap:8,alignItems:'flex-start'}}><input type="checkbox" disabled={busy} checked={link.required} onChange={e=>act(()=>gql(SET_LOGIN_LINK_OPTIONS,{userId:member.id,required:e.target.checked}), e.target.checked?'Member must use their link':'Member can also use the normal login page')}/><span><b>Only allow sign-in through this link</b><br/><span className="text-muted" style={{fontSize:12}}>When on, the normal login page refuses this member.</span></span></label>
+        </div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button className="btn btn-outline btn-sm" disabled={busy} onClick={()=>{ if (confirm('Replace this link? The current link stops working immediately.')) act(()=>gql(REGENERATE_LOGIN_LINK,{userId:member.id}),'New link created'); }}><i className="ti ti-refresh"></i> Replace link</button>
+          {onIssueInvite && <button className="btn btn-outline btn-sm" disabled={busy} onClick={()=>onIssueInvite(member)}><i className="ti ti-key"></i> New invite / reset link</button>}
+        </div>
+        {link.rotatedAt && <p className="text-muted" style={{fontSize:11,marginTop:12}}>Link created {fmtDate(link.rotatedAt)}.</p>}
+      </>}
     </Modal>
   );
 }
@@ -523,12 +571,18 @@ export function TeamTab({ tenantId }) {
       primaryBranchId: f.primaryBranchId || null, branchIds: f.branchIds, projectIds: f.projectIds,
     }}), 'Team member created');
     setModal(null);
-    if (r?.createTeamMember?.inviteToken) setToken({ title: 'Invite token', note: `${f.name} has no password yet. Give them this one-time token so they can set one (valid 24 hours).`, token: r.createTeamMember.inviteToken });
+    if (r?.createTeamMember) {
+      const { inviteToken, loginSlug } = r.createTeamMember;
+      setToken({ title: 'Team member added', note: inviteToken ? `${f.name} has no password yet. Send them both links: the invite link to set a password, then their personal link to sign in.` : `${f.name} can sign in with the password you set, using their personal link.`, token: inviteToken, loginSlug });
+    }
   }
   async function reset(m) {
     if (!confirm(`Reset the password for ${m.name}? They will be signed out everywhere.`)) return;
     const r = await run(() => gql(RESET_USER_PASSWORD, { userId: m.id }), 'Password reset issued');
-    if (r?.resetUserPassword?.resetToken) setToken({ title: 'Password reset token', note: r.resetUserPassword.message, token: r.resetUserPassword.resetToken });
+    if (r?.resetUserPassword?.resetToken) {
+      const link = await gql(TEAM_LOGIN_LINK, { userId: m.id }).then(d => d.teamLoginLink).catch(() => null);
+      setToken({ title: 'Invite / password reset link', note: 'Send this one-time link to the member so they can choose a new password. All their sessions were signed out.', token: r.resetUserPassword.resetToken, loginSlug: link?.loginSlug });
+    }
   }
 
   return (
@@ -537,7 +591,8 @@ export function TeamTab({ tenantId }) {
       {modal?.type === 'edit' && <MemberModal member={modal.member} roles={roles} branches={branches} projects={projects} canOwner={canOwner && modal.member.role !== undefined} onClose={()=>setModal(null)} onSave={async (f)=>{ await run(()=>gql(UPDATE_TEAM_MEMBER,{id:modal.member.id,input:{name:f.name,phone:f.phone||null,city:f.city||null,...(canOwner && f.role!==modal.member.role?{role:f.role}:{})}}),'Member updated'); setModal(null); }}/>}
       {modal?.type === 'access' && <AccessModal member={modal.member} roles={roles} branches={branches} projects={projects} onClose={()=>setModal(null)} onSave={async (input)=>{ await run(()=>gql(SET_USER_ACCESS,{userId:modal.member.id,input}),'Access updated'); setModal(null); }}/>}
       {modal?.type === 'activity' && <ActivityModal member={modal.member} onClose={()=>setModal(null)}/>}
-      {token && <ShareTokenModal {...token} onClose={()=>setToken(null)}/>}
+      {token && <ShareLinksModal {...token} onClose={()=>setToken(null)}/>}
+      {modal?.type === 'link' && <LoginLinkModal member={modal.member} onClose={()=>setModal(null)} onIssueInvite={async (m)=>{ setModal(null); await reset(m); }}/>}
 
       <div style={{display:'flex',gap:10,marginBottom:14,flexWrap:'wrap',alignItems:'center'}}>
         <input className="form-control" style={{maxWidth:240}} placeholder="Search name or email…" value={q} onChange={e=>setQ(e.target.value)}/>
@@ -563,6 +618,7 @@ export function TeamTab({ tenantId }) {
                 {can('users.edit') && <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal({type:'edit',member:u})}><i className="ti ti-edit"></i></button>}
                 {can('users.edit') && <button className="btn btn-outline btn-sm btn-icon" title="Role, branches & projects" onClick={()=>setModal({type:'access',member:u})}><i className="ti ti-shield"></i></button>}
                 {can('users.view') && <button className="btn btn-outline btn-sm btn-icon" title="Activity" onClick={()=>setModal({type:'activity',member:u})}><i className="ti ti-history"></i></button>}
+                {can('users.edit') && <button className="btn btn-outline btn-sm btn-icon" title="Personal sign-in link" onClick={()=>setModal({type:'link',member:u})}><i className="ti ti-link"></i></button>}
                 {can('users.edit') && u.isActive && <button className="btn btn-outline btn-sm btn-icon" title="Reset password" onClick={()=>reset(u)}><i className="ti ti-key"></i></button>}
                 {can('users.edit') && u.id !== admin?.id && <button className={`btn btn-sm ${u.isActive?'btn-danger':'btn-primary'}`} onClick={()=>run(()=>gql(SET_TEAM_MEMBER_ACTIVE,{id:u.id,isActive:!u.isActive}), u.isActive?'User deactivated':'User activated')}>{u.isActive?'Deactivate':'Activate'}</button>}
               </div></td>

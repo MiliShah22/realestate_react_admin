@@ -67,6 +67,16 @@ export function AuthProvider({ children }) {
     throw lastError;
   }
 
+  /** Sign in through a personal link (/t/<slug>): the server accepts only the account that owns the slug. */
+  async function loginWithLink(loginSlug, role, password) {
+    const data = await gql(LOGIN, { input: { loginSlug, role, password } });
+    const { accessToken, refreshToken, user } = data.login;
+    setTokens({ accessToken, refreshToken });
+    setAdmin(user);
+    await loadAccess();
+    return user;
+  }
+
   async function logout() {
     const tokens = getTokens();
     if (tokens?.refreshToken) {
@@ -81,7 +91,7 @@ export function AuthProvider({ children }) {
   const can = useCallback((code) => !!access?.permissions?.includes(code), [access]);
 
   return (
-    <AuthContext.Provider value={{ admin, access, can, login, logout, loading }}>
+    <AuthContext.Provider value={{ admin, access, can, login, loginWithLink, logout, loading }}>
       {children}
     </AuthContext.Provider>
   );
