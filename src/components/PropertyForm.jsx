@@ -15,8 +15,11 @@ export function rupeesShort(n) {
   return `₹${n.toLocaleString('en-IN')}`;
 }
 
+export const RERA_RE = /^[A-Za-z0-9/\-. ]{4,60}$/;
+
 export function validateProperty(f) {
   const e = {};
+  if (f.reraNumber.trim() && !RERA_RE.test(f.reraNumber.trim())) e.reraNumber = '4–60 characters: letters, digits, / - . and spaces.';
   const t = f.title.trim();
   if (!t) e.title = 'Title is required.'; else if (t.length < 3) e.title = 'Use at least 3 characters.'; else if (t.length > 200) e.title = 'Max 200 characters.';
   const price = f.price === '' ? NaN : Number(f.price);
@@ -40,13 +43,15 @@ export function validateProperty(f) {
   return e;
 }
 
-export function PropertyFormModal({ onClose, onSave }) {
+export function PropertyFormModal({ onClose, onSave, companies }) {
+  const [tenantId, setTenantId] = useState('');
   const [f, setF] = useState({ title: '', listingType: 'SALE', propertyType: 'APARTMENT', bhk: '', price: '', maintenance: '', carpetAreaSqft: '', builtupAreaSqft: '',
-    possessionStatus: '', possessionDate: '', builderName: '', addressLine: '', locality: '', city: '', state: '', pincode: '', latitude: '', longitude: '', amenities: '', description: '' });
+    possessionStatus: '', possessionDate: '', builderName: '', reraNumber: '', addressLine: '', locality: '', city: '', state: '', pincode: '', latitude: '', longitude: '', amenities: '', description: '' });
   const [touched, setTouched] = useState({}); const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false); const [serverErr, setServerErr] = useState('');
   const bodyRef = useRef(null);
   const errors = validateProperty(f);
+  if (companies && !tenantId) errors.tenantId = 'Choose the company this property belongs to.';
   const show = (k) => ((submitted || touched[k]) ? errors[k] : undefined);
   const set = (k, v) => { setServerErr(''); setF((x) => ({ ...x, [k]: v })); };
   const ctl = (k, props = {}) => <input className={`form-control${show(k) ? ' invalid' : ''}`} value={f[k]} onChange={(e) => set(k, e.target.value)} onBlur={() => setTouched((t) => ({ ...t, [k]: true }))} {...props} />;
@@ -63,12 +68,12 @@ export function PropertyFormModal({ onClose, onSave }) {
       maintenancePaise: f.maintenance === '' ? null : Math.round(Number(f.maintenance) * 100),
       carpetAreaSqft: n(f.carpetAreaSqft), builtupAreaSqft: n(f.builtupAreaSqft),
       possessionStatus: s(f.possessionStatus), possessionDate: f.possessionDate ? new Date(f.possessionDate).toISOString() : null,
-      builderName: s(f.builderName), addressLine: s(f.addressLine), locality: s(f.locality), city: f.city.trim(), state: s(f.state), pincode: s(f.pincode),
+      builderName: s(f.builderName), reraNumber: s(f.reraNumber), addressLine: s(f.addressLine), locality: s(f.locality), city: f.city.trim(), state: s(f.state), pincode: s(f.pincode),
       latitude: n(f.latitude), longitude: n(f.longitude), description: s(f.description),
       amenities: f.amenities.split('\n').map((x) => x.trim()).filter(Boolean),
     };
     setSaving(true); setServerErr('');
-    try { await onSave(input); }
+    try { await onSave(input, tenantId); }
     catch (err) { setServerErr(err.message || 'Could not save the property.'); bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }
     finally { setSaving(false); }
   }
@@ -82,11 +87,13 @@ export function PropertyFormModal({ onClose, onSave }) {
     </>}>
       {serverErr && <div className="form-alert"><i className="ti ti-alert-circle"></i><span>{serverErr}</span></div>}
       <Section icon="ti-home" title="Listing">
+        {companies && <F s={show} k="tenantId" label="Company" req full><select className={`form-control${show('tenantId') ? ' invalid' : ''}`} value={tenantId} onChange={(e) => { setServerErr(''); setTenantId(e.target.value); }} onBlur={() => setTouched((t) => ({ ...t, tenantId: true }))}><option value="" disabled>Select a company…</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></F>}
         <F s={show} k="title" label="Title" req full>{ctl('title', { placeholder: '3 BHK apartment in Whitefield', maxLength: 200, autoFocus: true })}</F>
         <F s={show} k="listingType" label="Listing For">{sel('listingType', LISTING_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>))}</F>
         <F s={show} k="propertyType" label="Property Type">{sel('propertyType', PROPERTY_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>))}</F>
         {!NO_BHK.includes(f.propertyType) && <F s={show} k="bhk" label="Configuration">{ctl('bhk', { placeholder: '3 BHK', maxLength: 20 })}</F>}
         <F s={show} k="builderName" label="Builder / Owner">{ctl('builderName', { maxLength: 150 })}</F>
+        <F s={show} k="reraNumber" label="RERA Number" hint="Optional — RERA registration number of the project">{ctl('reraNumber', { placeholder: 'e.g. PRM/KA/RERA/1251/309/PR/171014/001234', maxLength: 60 })}</F>
         <F s={show} k="description" label="Description" full hint={`${f.description.length}/5000`}><textarea className={`form-control${show('description') ? ' invalid' : ''}`} rows={3} value={f.description} onChange={(e) => set('description', e.target.value)} /></F>
       </Section>
       <Section icon="ti-currency-rupee" title="Price & area">

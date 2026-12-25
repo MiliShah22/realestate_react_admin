@@ -93,7 +93,7 @@ export const PROPERTIES_LIST = `
     properties(filter: $filter, pagination: $pagination, sort: { field: CREATED_AT, direction: DESC }) {
       items {
         id title city propertyType bhk priceDisplay pricePaise
-        builderName status isFeatured isVerified viewCount leadCount
+        builderName reraNumber status isFeatured isVerified viewCount leadCount
         tenant { name }
       }
       pageInfo { totalCount page pageSize hasNextPage }
@@ -638,7 +638,7 @@ export const TEAM_MEMBERS = `
 
 export const CREATE_TEAM_MEMBER = `
   mutation CreateTeamMember($tenantId: ID, $input: TeamMemberInput!) {
-    createTeamMember(tenantId: $tenantId, input: $input) { inviteToken user { id name email } }
+    createTeamMember(tenantId: $tenantId, input: $input) { inviteToken loginSlug user { id name email } }
   }
 `;
 
@@ -717,8 +717,8 @@ export const INVENTORY_ACTIVITY = `
 `;
 
 export const CREATE_PROPERTY = `
-  mutation CreateProperty($input: PropertyInput!) {
-    createProperty(input: $input) { id title status }
+  mutation CreateProperty($input: PropertyInput!, $tenantId: ID) {
+    createProperty(input: $input, tenantId: $tenantId) { id title status }
   }
 `;
 export const SUBMIT_PROPERTY = `
@@ -726,3 +726,11 @@ export const SUBMIT_PROPERTY = `
     submitPropertyForReview(id: $id) { id status }
   }
 `;
+
+// ── Personal sign-in links & invites ──────────────────
+export const LOGIN_LINK_INFO = `query LoginLinkInfo($slug: String!) { loginLinkInfo(slug: $slug) { valid companyName memberName emailHint role } }`;
+export const INVITE_INFO = `query InviteInfo($token: String!) { inviteInfo(token: $token) { valid companyName memberName emailHint loginSlug } }`;
+export const ACCEPT_INVITE = `mutation AcceptInvite($token: String!, $password: String!) { resetPassword(token: $token, newPassword: $password) { success message } }`;
+export const TEAM_LOGIN_LINK = `query TeamLoginLink($userId: ID!) { teamLoginLink(userId: $userId) { userId loginSlug enabled required rotatedAt } }`;
+export const REGENERATE_LOGIN_LINK = `mutation RegenerateLoginLink($userId: ID!) { regenerateTeamLoginLink(userId: $userId) { userId loginSlug enabled required rotatedAt } }`;
+export const SET_LOGIN_LINK_OPTIONS = `mutation SetLoginLinkOptions($userId: ID!, $enabled: Boolean, $required: Boolean) { setTeamLoginLinkOptions(userId: $userId, enabled: $enabled, required: $required) { userId loginSlug enabled required rotatedAt } }`;

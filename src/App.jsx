@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, ToastProvider, SidebarProvider, useAuth, PLATFORM_ROLES, ORGANIZATION_ROLES } from './context/AppContext.jsx';
 import Layout from './components/Layout.jsx';
 import LoginPage       from './pages/LoginPage.jsx';
+import TeamLinkLoginPage from './pages/TeamLinkLoginPage.jsx';
+import InvitePage from './pages/InvitePage.jsx';
 import DashboardPage   from './pages/DashboardPage.jsx';
 import PropertiesPage  from './pages/PropertiesPage.jsx';
 import ProjectsPage     from './pages/ProjectsPage.jsx';
@@ -49,6 +51,8 @@ function AdminRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/t/:slug" element={<TeamLinkLoginPage />} />
+      <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/dashboard"  element={<Guard><Layout><DashboardPage  /></Layout></Guard>} />
       <Route path="/settings"   element={<Guard><Layout><SettingsPage   /></Layout></Guard>} />
 
@@ -66,7 +70,7 @@ function AdminRoutes() {
       <Route path="/projects"   element={<Guard><Layout><ProjectsRoute /></Layout></Guard>} />
 
       {/* Organization workspace */}
-      <Route path="/inventory"  element={<Guard roles={ORGANIZATION_ROLES}><Layout><InventoryPage /></Layout></Guard>} />
+      <Route path="/inventory"  element={<Guard><Layout><InventoryPage /></Layout></Guard>} />
 
       {/* Organization (franchise) self-service */}
       <Route path="/organization" element={<Guard><Layout><MyOrganizationPage /></Layout></Guard>} />

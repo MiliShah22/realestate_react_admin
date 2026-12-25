@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { gql } from '../lib/api.js';
-import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY, CREATE_PROPERTY, SUBMIT_PROPERTY } from '../lib/queries.js';
+import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY, CREATE_PROPERTY, SUBMIT_PROPERTY, TENANTS_LIST } from '../lib/queries.js';
 import { PropertyFormModal } from '../components/PropertyForm.jsx';
 import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
 
@@ -12,7 +12,7 @@ const STATUS_BADGE = { ACTIVE:'badge-success', PENDING_REVIEW:'badge-warning', D
 function EditModal({ prop, onClose, onSave }) {
   const [form, setForm] = useState({
     title: prop.title, city: prop.city, propertyType: prop.propertyType, bhk: prop.bhk || '',
-    pricePaise: prop.pricePaise, builderName: prop.builderName || '',
+    pricePaise: prop.pricePaise, builderName: prop.builderName || '', reraNumber: prop.reraNumber || '',
   });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   return (
@@ -29,6 +29,7 @@ function EditModal({ prop, onClose, onSave }) {
             <div className="form-group"><label className="form-label">Type</label><select className="form-control" value={form.propertyType} onChange={e=>set('propertyType',e.target.value)}>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
             <div className="form-group"><label className="form-label">BHK</label><input className="form-control" value={form.bhk} onChange={e=>set('bhk',e.target.value)} placeholder="2 BHK"/></div>
             <div className="form-group"><label className="form-label">Price (₹)</label><input className="form-control" type="number" value={form.pricePaise ? Math.round(form.pricePaise/100) : ''} onChange={e=>set('pricePaise', Number(e.target.value)*100)}/></div>
+            <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">RERA Number <span className="text-muted">(optional)</span></label><input className="form-control" value={form.reraNumber} maxLength={60} onChange={e=>set('reraNumber',e.target.value)}/></div>
             <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">Builder / Owner</label><input className="form-control" value={form.builderName} onChange={e=>set('builderName',e.target.value)}/></div>
           </div>
         </div>
@@ -98,13 +99,16 @@ export default function PropertiesPage() {
     try { await gql(SET_PROPERTY_FEATURED, { id: p.id, isFeatured: !p.isFeatured }); toast(p.isFeatured ? 'Un-featured' : 'Marked as featured'); load(); }
     catch (err) { toast(err.message, 'danger'); }
   }
+  const [companies, setCompanies] = useState([]);
+  useEffect(() => { if (isPlatform) gql(TENANTS_LIST, { pagination: { page: 1, pageSize: 100 } }).then(d => setCompanies(d.tenants.items)).catch(() => {}); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
   async function submitForReview(id) {
     if (!confirm('Submit this property for review? It goes live once approved.')) return;
     try { await gql(SUBMIT_PROPERTY, { id }); toast('Submitted for review'); load(); }
     catch (err) { toast(err.message, 'danger'); }
   }
-  async function createNew(input) {
-    await gql(CREATE_PROPERTY, { input });   // errors show inside the form
+  async function createNew(input, tenantId) {
+    await gql(CREATE_PROPERTY, { input, tenantId: isPlatform ? tenantId : undefined });   // errors show inside the form
     toast('Property saved as draft');
     setModal(null); setPage(1); setFilterStatus('all'); await load();
   }
@@ -117,7 +121,7 @@ export default function PropertiesPage() {
     try {
       await gql(UPDATE_PROPERTY, { id: modal.id, input: {
         title: form.title, listingType: modal.listingType || 'SALE', propertyType: form.propertyType,
-        bhk: form.bhk || null, city: form.city, pricePaise: form.pricePaise, builderName: form.builderName,
+        bhk: form.bhk || null, city: form.city, pricePaise: form.pricePaise, builderName: form.builderName, reraNumber: form.reraNumber.trim() || null,
       }});
       toast('Property updated');
       setModal(null);
@@ -127,11 +131,11 @@ export default function PropertiesPage() {
 
   return (
     <div>
-      {modal === 'new' && <PropertyFormModal onClose={()=>setModal(null)} onSave={createNew}/>}
+      {modal === 'new' && <PropertyFormModal companies={isPlatform ? companies : null} onClose={()=>setModal(null)} onSave={createNew}/>}
       {modal && modal !== 'new' && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit}/>}
       <div className="page-header">
-        <div><h1>Properties</h1><p>{isPlatform ? 'Review, moderate, and manage listings submitted by franchises' : 'Add and manage your listings. New listings start as Draft; submit them for review to go live.'}</p></div>
-        {!isPlatform && can('properties.create') && <button className="btn btn-primary" onClick={()=>setModal('new')}><i className="ti ti-plus"></i> Add Property</button>}
+        <div><h1>Properties</h1><p>{isPlatform ? 'Review, moderate and manage listings of every company, or add one on a company\'s behalf' : 'Add and manage your listings. New listings start as Draft; submit them for review to go live.'}</p></div>
+        {can('properties.create') && <button className="btn btn-primary" onClick={()=>setModal('new')}><i className="ti ti-plus"></i> Add Property</button>}
       </div>
 
       <div className="grid-4 mb-20">
@@ -161,7 +165,7 @@ export default function PropertiesPage() {
               {!loading && items.length===0 && <tr><td colSpan={10}><div className="empty-state" style={{padding:32}}><i className="ti ti-building"></i><p>No properties found</p></div></td></tr>}
               {!loading && items.map(p=>(
                 <tr key={p.id}>
-                  <td><div className="fw">{p.title}</div><div className="text-muted">{p.builderName}</div></td>
+                  <td><div className="fw">{p.title}</div><div className="text-muted">{p.builderName}</div>{p.reraNumber && <div className="text-muted" style={{fontSize:11}}>RERA: {p.reraNumber}</div>}</td>
                   <td>{p.tenant?.name || '—'}</td>
                   <td>{p.city}</td>
                   <td>{p.propertyType}{p.bhk ? ` · ${p.bhk}` : ''}</td>
@@ -178,7 +182,7 @@ export default function PropertiesPage() {
                   </td>
                   <td>
                     <div style={{display:'flex',gap:4}}>
-                      {!isPlatform && p.status==='DRAFT' && can('properties.edit') && <button className="btn btn-outline btn-sm" title="Submit for review" onClick={()=>submitForReview(p.id)}>Submit</button>}
+                      {p.status==='DRAFT' && can('properties.edit') && <button className="btn btn-outline btn-sm" title="Submit for review" onClick={()=>submitForReview(p.id)}>Submit</button>}
                       {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
                       {isPlatform && <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>}
                       <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal(p)}><i className="ti ti-edit"></i></button>

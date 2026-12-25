@@ -14,24 +14,26 @@ function initials(name) {
 // Change Password as tabs). Logout lives in the footer below, same as
 // every other role.
 const PLATFORM_NAV = [
+  { section: 'MAIN', items: [{ key: '/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' }] },
   {
-    section: 'MAIN',
-    items: [
-      { key: '/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' },
-    ],
-  },
-  {
-    section: 'MANAGEMENT',
+    section: 'PLATFORM',
     items: [
       { key: '/franchises', label: 'Organization Management', icon: 'ti-building-community' },
+      { key: '/users',      label: 'Users',                   icon: 'ti-users' },
+      { key: '/reviews',    label: 'Reviews',                 icon: 'ti-message-star' },
     ],
   },
   {
-    section: 'SYSTEM',
+    section: 'REAL ESTATE',
     items: [
-      { key: '/settings', label: 'Settings', icon: 'ti-settings' },
+      { key: '/projects',   label: 'Projects',          icon: 'ti-building-skyscraper', perm: 'projects.view' },
+      { key: '/inventory',  label: 'Unit Inventory',    icon: 'ti-layout-grid',         perm: 'inventory.view' },
+      { key: '/leads',      label: 'Leads',             icon: 'ti-users-group',         perm: 'leads.view' },
+      { key: '/properties', label: 'Property Listings', icon: 'ti-home',                perm: 'properties.view' },
+      { key: '/reports',    label: 'Reports',           icon: 'ti-chart-bar',           perm: 'reports.view' },
     ],
   },
+  { section: 'SYSTEM', items: [{ key: '/settings', label: 'Settings', icon: 'ti-settings' }] },
 ];
 
 // Organization (franchise) accounts manage everything for THEIR company from here. Items are
