@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { Modal, Section, F } from './ProjectManagement.jsx';
+import { BrokerageFields, emptyBrokerage, validateBrokerage, brokerageToInput } from './PropertyExtras.jsx';
 
 export const LISTING_TYPES = [['SALE', 'For Sale'], ['RENT', 'For Rent'], ['PG', 'PG / Co-living']];
 export const PROPERTY_TYPES = [['APARTMENT', 'Apartment'], ['VILLA', 'Villa'], ['PLOT', 'Plot'], ['COMMERCIAL', 'Commercial'], ['OFFICE', 'Office'], ['PG_ROOM', 'PG Room']];
@@ -47,10 +48,12 @@ export function PropertyFormModal({ onClose, onSave, companies }) {
   const [tenantId, setTenantId] = useState('');
   const [f, setF] = useState({ title: '', listingType: 'SALE', propertyType: 'APARTMENT', bhk: '', price: '', maintenance: '', carpetAreaSqft: '', builtupAreaSqft: '',
     possessionStatus: '', possessionDate: '', builderName: '', reraNumber: '', addressLine: '', locality: '', city: '', state: '', pincode: '', latitude: '', longitude: '', amenities: '', description: '' });
+  const [brokerage, setBrokerage] = useState(emptyBrokerage());
   const [touched, setTouched] = useState({}); const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false); const [serverErr, setServerErr] = useState('');
   const bodyRef = useRef(null);
   const errors = validateProperty(f);
+  const brokerageErr = validateBrokerage(brokerage); if (brokerageErr) errors.brokerage = brokerageErr;
   if (companies && !tenantId) errors.tenantId = 'Choose the company this property belongs to.';
   const show = (k) => ((submitted || touched[k]) ? errors[k] : undefined);
   const set = (k, v) => { setServerErr(''); setF((x) => ({ ...x, [k]: v })); };
@@ -71,6 +74,7 @@ export function PropertyFormModal({ onClose, onSave, companies }) {
       builderName: s(f.builderName), reraNumber: s(f.reraNumber), addressLine: s(f.addressLine), locality: s(f.locality), city: f.city.trim(), state: s(f.state), pincode: s(f.pincode),
       latitude: n(f.latitude), longitude: n(f.longitude), description: s(f.description),
       amenities: f.amenities.split('\n').map((x) => x.trim()).filter(Boolean),
+      brokerage: brokerageToInput(brokerage),
     };
     setSaving(true); setServerErr('');
     try { await onSave(input, tenantId); }
@@ -81,7 +85,7 @@ export function PropertyFormModal({ onClose, onSave, companies }) {
   return (
     <Modal wide title="Add Property" onClose={saving ? () => {} : onClose} bodyRef={bodyRef} footer={<>
       {errCount > 0 && <span className="form-footer-note">{errCount} field{errCount > 1 ? 's' : ''} need attention</span>}
-      <span className="form-footer-note" style={{ color: 'var(--text3)', fontWeight: 500, display: errCount ? 'none' : 'inline' }}>Saved as Draft — submit it for review when ready.</span>
+      <span className="form-footer-note" style={{ color: 'var(--text3)', fontWeight: 500, display: errCount ? 'none' : 'inline' }}>Goes to Super Admin for approval before it appears on the website.</span>
       <button className="btn btn-outline" disabled={saving} onClick={onClose}>Cancel</button>
       <button className="btn btn-primary" disabled={saving} onClick={submit}>{saving ? 'Saving…' : 'Save Property'}</button>
     </>}>
@@ -103,6 +107,7 @@ export function PropertyFormModal({ onClose, onSave, companies }) {
         <F s={show} k="builtupAreaSqft" label="Built-up Area (sq ft)">{ctl('builtupAreaSqft', { type: 'number', min: 0, step: 'any' })}</F>
         <F s={show} k="possessionStatus" label="Possession"><select className="form-control" value={f.possessionStatus} onChange={(e) => set('possessionStatus', e.target.value)}><option value="">Not specified</option>{POSSESSION.map((p) => <option key={p}>{p}</option>)}</select></F>
         <F s={show} k="possessionDate" label="Possession Date">{ctl('possessionDate', { type: 'date' })}</F>
+        <BrokerageFields value={brokerage} onChange={setBrokerage} error={(submitted || brokerage.value !== '') ? errors.brokerage : ''} price={Number(f.price) * 100 || 0} />
       </Section>
       <Section icon="ti-map-pin" title="Location">
         <F s={show} k="addressLine" label="Address" full>{ctl('addressLine', { maxLength: 300 })}</F>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth, useToast } from '../context/AppContext.jsx';
 import { gql } from '../lib/api.js';
 import { UPDATE_PROFILE, CHANGE_PASSWORD } from '../lib/queries.js';
+import { DefaultFaqsPanel } from '../components/PropertyExtras.jsx';
 
 const ROLE_LABELS = { SUPER_ADMIN: 'Super Admin', SUPPORT_AGENT: 'Support Agent', FRANCHISE_OWNER: 'Franchise Owner', FRANCHISE_STAFF: 'Franchise Staff' };
 
@@ -68,6 +69,7 @@ export default function SettingsPage() {
     { key:'system',        label:'System',        icon:'ti-settings'  },
     { key:'roles',         label:'Roles & Permissions', icon:'ti-shield' },
     { key:'integrations',  label:'Integrations',  icon:'ti-plug'      },
+    ...(admin?.role === 'SUPER_ADMIN' ? [{ key:'faqs', label:'Default FAQs', icon:'ti-help-circle' }] : []),
   ];
 
   return (
@@ -328,6 +330,8 @@ export default function SettingsPage() {
           )}
 
           {/* INTEGRATIONS */}
+          {tab==='faqs' && admin?.role === 'SUPER_ADMIN' && <DefaultFaqsPanel/>}
+
           {tab==='integrations' && (
             <div className="card">
               <div className="card-header"><span className="card-title">Third-Party Integrations</span></div>

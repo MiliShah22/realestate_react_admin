@@ -58,8 +58,8 @@ export function validateProject(f, { branches = [], managers = [] } = {}) {
   else if (name.length > 200) e.name = 'Keep the name under 200 characters.';
   const code = f.code.trim();
   if (code && (code.length < 2 || code.length > 30 || !CODE_RE.test(code))) e.code = '2–30 letters, digits, "-" or "_" (no spaces).';
-  if (!f.branchId) e.branchId = 'Choose the branch that runs this project.';
-  else if (!branches.some((b) => b.id === f.branchId)) e.branchId = 'Choose an active branch.';
+  if (!f.branchId) e.branchId = 'Choose the city this project belongs to.';
+  else if (!branches.some((b) => b.id === f.branchId)) e.branchId = 'Choose an active city.';
   if (f.managerId && !managers.some((m) => m.id === f.managerId)) e.managerId = 'Choose a team member from the list.';
   if (!f.city.trim()) e.city = 'City is required.';
   else if (f.city.trim().length > 100) e.city = 'Too long (max 100).';
@@ -159,13 +159,13 @@ export function ProjectFormModal({ project, branches, managers, cities, onClose,
       <button className="btn btn-outline" disabled={saving} onClick={onClose}>Cancel</button>
       <button className="btn btn-primary" disabled={saving || branches.length === 0} onClick={submit}>{saving ? 'Saving…' : edit ? 'Save Changes' : 'Create Project'}</button>
     </>}>
-      {branches.length === 0 ? <div className="empty-state" style={{ padding: 20 }}><i className="ti ti-alert-triangle"></i><p>Add an active branch first — every project belongs to one.</p></div> : (<>
+      {branches.length === 0 ? <div className="empty-state" style={{ padding: 20 }}><i className="ti ti-alert-triangle"></i><p>Add an active city first — every project belongs to one.</p></div> : (<>
         {serverErr && <div className="form-alert"><i className="ti ti-alert-circle"></i><span>{serverErr}</span></div>}
         <Section icon="ti-info-circle" title="Basics">
           <F s={show} k="name" label="Project Name" req full>{ctl('name', { placeholder: 'Sunrise Heights', maxLength: 200, autoFocus: true })}</F>
           <F s={show} k="code" label="Project Code" hint={edit ? undefined : 'Leave empty to auto-generate (PRJ-0001…)'}>{ctl('code', { placeholder: edit ? '' : 'e.g. SUN-01', maxLength: 30 })}</F>
           <F s={show} k="status" label="Status"><select className="form-control" value={f.status} onChange={(e) => set('status', e.target.value)}>{PROJECT_STATUSES.map((s) => <option key={s} value={s}>{pretty(s)}</option>)}</select></F>
-          <F s={show} k="branchId" label="Branch" req><select className={`form-control${show('branchId') ? ' invalid' : ''}`} value={f.branchId} onChange={(e) => set('branchId', e.target.value)} onBlur={() => blur('branchId')}><option value="" disabled>Select a branch…</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isHeadOffice ? ' (HQ)' : ''}</option>)}</select></F>
+          <F s={show} k="branchId" label="City" req><select className={`form-control${show('branchId') ? ' invalid' : ''}`} value={f.branchId} onChange={(e) => set('branchId', e.target.value)} onBlur={() => blur('branchId')}><option value="" disabled>Select a city…</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isHeadOffice ? ' (HQ)' : ''}</option>)}</select></F>
           <F s={show} k="managerId" label="Project Manager"><select className={`form-control${show('managerId') ? ' invalid' : ''}`} value={f.managerId} onChange={(e) => set('managerId', e.target.value)}><option value="">Unassigned</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></F>
           <F s={show} k="startDate" label="Start Date">{ctl('startDate', { type: 'date' })}</F>
           <F s={show} k="expectedCompletionDate" label="Expected Completion">{ctl('expectedCompletionDate', { type: 'date', min: f.startDate || undefined })}</F>
@@ -247,7 +247,7 @@ export function ProjectInfo({ p }) {
   return (
     <div className="grid-2 mb-20" style={{ gap: 16 }}>
       <div className="card"><div className="card-header"><span className="card-title">Details</span></div><div className="card-body">
-        <Row k="Code" v={p.code} /><Row k="Status" v={pretty(p.status)} /><Row k="Branch" v={p.branch?.name} />
+        <Row k="Code" v={p.code} /><Row k="Status" v={pretty(p.status)} /><Row k="City" v={p.branch?.name} />
         <Row k="Address" v={[p.addressLine, p.locality, p.city, p.state, p.pincode].filter(Boolean).join(', ')} />
         <Row k="Coordinates" v={p.latitude != null && p.longitude != null ? `${p.latitude}, ${p.longitude}` : null} />
         <Row k="Start date" v={p.startDate} /><Row k="Expected completion" v={p.expectedCompletionDate} />

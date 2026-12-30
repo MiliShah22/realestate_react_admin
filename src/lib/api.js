@@ -136,6 +136,15 @@ export async function uploadUnitFile(unitId, kind, file, meta = {}) {
   return json;
 }
 
+/** Organization owner: uploads one KYC document (replaces the same type). */
+export async function uploadKycFile(docType, file) {
+  const headers = { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) };
+  const res = await authFetch(`${API_ORIGIN}/upload/kyc/${docType}`, { method: 'POST', headers, body: file });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new GraphQLApiError(json.error?.message || json.error || `Upload failed (${res.status})`, json.error?.code);
+  return json;
+}
+
 /** Downloads an authenticated REST file (Excel export/template, private files) via a temporary link. */
 export async function downloadAuthFile(pathOrUrl, filename) {
   const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${API_ORIGIN}${pathOrUrl}`;

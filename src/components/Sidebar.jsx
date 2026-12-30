@@ -19,6 +19,7 @@ const PLATFORM_NAV = [
     section: 'PLATFORM',
     items: [
       { key: '/franchises', label: 'Organization Management', icon: 'ti-building-community' },
+      { key: '/kyc-reviews', label: 'KYC Reviews',            icon: 'ti-shield-check' },
       { key: '/users',      label: 'Users',                   icon: 'ti-users' },
       { key: '/reviews',    label: 'Reviews',                 icon: 'ti-message-star' },
     ],
@@ -28,7 +29,7 @@ const PLATFORM_NAV = [
     items: [
       { key: '/projects',   label: 'Projects',          icon: 'ti-building-skyscraper', perm: 'projects.view' },
       { key: '/inventory',  label: 'Unit Inventory',    icon: 'ti-layout-grid',         perm: 'inventory.view' },
-      { key: '/leads',      label: 'Leads',             icon: 'ti-users-group',         perm: 'leads.view' },
+      { key: '/leads',      label: 'CRM',               icon: 'ti-users-group',         perm: 'leads.view' },
       { key: '/properties', label: 'Property Listings', icon: 'ti-home',                perm: 'properties.view' },
       { key: '/reports',    label: 'Reports',           icon: 'ti-chart-bar',           perm: 'reports.view' },
     ],
@@ -45,7 +46,7 @@ const ORG_NAV = [
     items: [
       { key: '/projects',   label: 'Projects',          icon: 'ti-building-skyscraper', perm: 'projects.view' },
       { key: '/inventory',  label: 'Unit Inventory',    icon: 'ti-layout-grid',         perm: 'inventory.view' },
-      { key: '/leads',      label: 'Leads',             icon: 'ti-users-group',         perm: 'leads.view' },
+      { key: '/leads',      label: 'CRM',               icon: 'ti-users-group',         perm: 'leads.view' },
       { key: '/properties', label: 'Property Listings', icon: 'ti-home',                perm: 'properties.view' },
       { key: '/reports',    label: 'Reports',           icon: 'ti-chart-bar',           perm: 'reports.view' },
     ],
@@ -53,8 +54,9 @@ const ORG_NAV = [
   {
     section: 'ORGANIZATION',
     items: [
+      { key: '/kyc', label: 'KYC Verification', icon: 'ti-shield-check', ownerOnly: true },
       { key: '/organization?tab=profile',  label: 'Company Profile',     icon: 'ti-building-store', perm: 'company.view' },
-      { key: '/organization?tab=branches', label: 'Branches',            icon: 'ti-building-bank',  perm: 'branches.view' },
+      { key: '/organization?tab=branches', label: 'Cities',            icon: 'ti-building-bank',  perm: 'branches.view' },
       { key: '/organization?tab=roles',    label: 'Roles & Permissions', icon: 'ti-shield',         perm: 'roles.view' },
       { key: '/organization?tab=team',     label: 'Team',                icon: 'ti-users',          perm: 'users.view' },
     ],
@@ -70,7 +72,7 @@ export default function Sidebar() {
 
   const isPlatform = admin && PLATFORM_ROLES.includes(admin.role);
   const NAV = (isPlatform ? PLATFORM_NAV : ORG_NAV)
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || can(i.perm)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => (!i.perm || can(i.perm)) && (!i.ownerOnly || admin?.role === 'FRANCHISE_OWNER')) }))
     .filter((g) => g.items.length);
 
   function handleNav(key) {

@@ -92,8 +92,10 @@ export const PROPERTIES_LIST = `
   query PropertiesList($filter: PropertyFilterInput, $pagination: PaginationInput) {
     properties(filter: $filter, pagination: $pagination, sort: { field: CREATED_AT, direction: DESC }) {
       items {
-        id title city propertyType bhk priceDisplay pricePaise
+        id title city propertyType listingType bhk priceDisplay pricePaise
         builderName reraNumber status isFeatured isVerified viewCount leadCount
+        source submitterName submitterPhone submitterEmail
+        brokerage { enabled type percent fixedPaise label }
         tenant { name }
       }
       pageInfo { totalCount page pageSize hasNextPage }
@@ -734,3 +736,12 @@ export const ACCEPT_INVITE = `mutation AcceptInvite($token: String!, $password: 
 export const TEAM_LOGIN_LINK = `query TeamLoginLink($userId: ID!) { teamLoginLink(userId: $userId) { userId loginSlug enabled required rotatedAt } }`;
 export const REGENERATE_LOGIN_LINK = `mutation RegenerateLoginLink($userId: ID!) { regenerateTeamLoginLink(userId: $userId) { userId loginSlug enabled required rotatedAt } }`;
 export const SET_LOGIN_LINK_OPTIONS = `mutation SetLoginLinkOptions($userId: ID!, $enabled: Boolean, $required: Boolean) { setTeamLoginLinkOptions(userId: $userId, enabled: $enabled, required: $required) { userId loginSlug enabled required rotatedAt } }`;
+
+// ── FAQs, default FAQs ────────────────────────────────
+export const PROPERTY_FAQS = `query PropertyFaqs($id: ID!) { property(id: $id) { id title faqs(includeHidden: true) { id templateId question answer isDefault isCustomised isHidden sortOrder } } }`;
+export const SAVE_PROPERTY_FAQ = `mutation SavePropertyFaq($propertyId: ID!, $input: PropertyFaqInput!) { savePropertyFaq(propertyId: $propertyId, input: $input) }`;
+export const RESET_PROPERTY_FAQ = `mutation ResetPropertyFaq($propertyId: ID!, $templateId: ID!) { resetPropertyFaq(propertyId: $propertyId, templateId: $templateId) }`;
+export const DELETE_PROPERTY_FAQ = `mutation DeletePropertyFaq($id: ID!) { deletePropertyFaq(id: $id) }`;
+export const DEFAULT_FAQS = `query DefaultFaqs { defaultFaqs { id question answer sortOrder isActive } }`;
+export const SAVE_DEFAULT_FAQ = `mutation SaveDefaultFaq($input: DefaultFaqInput!) { saveDefaultFaq(input: $input) { id } }`;
+export const DELETE_DEFAULT_FAQ = `mutation DeleteDefaultFaq($id: ID!) { deleteDefaultFaq(id: $id) }`;

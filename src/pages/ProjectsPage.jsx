@@ -66,7 +66,7 @@ export default function ProjectsPage() {
       <div className="card">
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Project</th><th>Organization</th><th>Branch</th><th>Location</th><th>Construction</th><th>Units</th><th>Available</th><th>Sold</th><th>Published</th><th></th></tr></thead>
+            <thead><tr><th>Project</th><th>Organization</th><th>City</th><th>Location</th><th>Construction</th><th>Units</th><th>Available</th><th>Sold</th><th>Published</th><th></th></tr></thead>
             <tbody>
               {loading && <tr><td colSpan={10}><div className="empty-state"><i className="ti ti-loader-2" style={{animation:'spin 1s linear infinite'}}></i><p>Loading…</p></div></td></tr>}
               {!loading && items.length===0 && <tr><td colSpan={10}><div className="empty-state"><i className="ti ti-building-skyscraper"></i><p>No projects yet — create one from an organization's page</p></div></td></tr>}

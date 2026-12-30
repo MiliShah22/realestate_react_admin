@@ -1,3 +1,5 @@
+import CrmPage from './pages/CrmPage.jsx';
+import KycPage, { KycReviewsPage } from './pages/KycPage.jsx';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, ToastProvider, SidebarProvider, useAuth, PLATFORM_ROLES, ORGANIZATION_ROLES } from './context/AppContext.jsx';
 import Layout from './components/Layout.jsx';
@@ -64,8 +66,10 @@ function AdminRoutes() {
 
       {/* Shared by platform staff and organizations: the API scopes every query to the caller's company
           (row-level security) and enforces the permission, so an organization only ever sees its own data. */}
+      <Route path="/kyc" element={<Guard roles={['FRANCHISE_OWNER']}><Layout><KycPage /></Layout></Guard>} />
+      <Route path="/kyc-reviews" element={<Guard roles={PLATFORM_ROLES}><Layout><KycReviewsPage /></Layout></Guard>} />
       <Route path="/properties" element={<Guard><Layout><PropertiesPage /></Layout></Guard>} />
-      <Route path="/leads"      element={<Guard><Layout><LeadsPage      /></Layout></Guard>} />
+      <Route path="/leads"      element={<Guard><Layout><CrmPage /></Layout></Guard>} />
       <Route path="/reports"    element={<Guard><Layout><ReportsPage    /></Layout></Guard>} />
       <Route path="/projects"   element={<Guard><Layout><ProjectsRoute /></Layout></Guard>} />
 
