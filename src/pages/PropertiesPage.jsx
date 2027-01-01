@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { gql } from '../lib/api.js';
 import { PROPERTIES_LIST, PROPERTY_COUNT_BY_STATUS, UPDATE_PROPERTY, SET_PROPERTY_STATUS, SET_PROPERTY_FEATURED, DELETE_PROPERTY, CREATE_PROPERTY, SUBMIT_PROPERTY, TENANTS_LIST } from '../lib/queries.js';
 import { PropertyFormModal } from '../components/PropertyForm.jsx';
-import { PropertyFaqModal, BrokerageFields, brokerageFromProperty, validateBrokerage, brokerageToInput } from '../components/PropertyExtras.jsx';
+import { BuilderSelect, PropertyFaqModal, BrokerageFields, brokerageFromProperty, validateBrokerage, brokerageToInput } from '../components/PropertyExtras.jsx';
 import { useToast, useAuth, PLATFORM_ROLES } from '../context/AppContext.jsx';
 
 const CITIES = ['Bengaluru','Mumbai','Gurugram','Pune','Hyderabad','Delhi','Chennai'];
@@ -10,7 +10,7 @@ const TYPES = ['APARTMENT','VILLA','PLOT','COMMERCIAL','OFFICE','PG_ROOM'];
 const STATUSES = ['DRAFT','PENDING_REVIEW','ACTIVE','INACTIVE','REJECTED','SOLD','ARCHIVED'];
 const STATUS_BADGE = { ACTIVE:'badge-success', PENDING_REVIEW:'badge-warning', DRAFT:'badge-navy', INACTIVE:'badge-navy', REJECTED:'badge-danger', SOLD:'badge-success', ARCHIVED:'badge-navy' };
 
-function EditModal({ prop, onClose, onSave }) {
+function EditModal({ prop, onClose, onSave, orgNames }) {
   const [form, setForm] = useState({
     title: prop.title, city: prop.city, propertyType: prop.propertyType, bhk: prop.bhk || '',
     pricePaise: prop.pricePaise, builderName: prop.builderName || '', reraNumber: prop.reraNumber || '',
@@ -34,7 +34,7 @@ function EditModal({ prop, onClose, onSave }) {
             <div className="form-group"><label className="form-label">Price (₹)</label><input className="form-control" type="number" value={form.pricePaise ? Math.round(form.pricePaise/100) : ''} onChange={e=>set('pricePaise', Number(e.target.value)*100)}/></div>
             <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">RERA Number <span className="text-muted">(optional)</span></label><input className="form-control" value={form.reraNumber} maxLength={60} onChange={e=>set('reraNumber',e.target.value)}/></div>
             <BrokerageFields value={brokerage} onChange={setBrokerage} error={brokerageErr} price={form.pricePaise}/>
-            <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">Builder / Owner</label><input className="form-control" value={form.builderName} onChange={e=>set('builderName',e.target.value)}/></div>
+            <div className="form-group" style={{gridColumn:'1/-1'}}><label className="form-label">Builder / Owner</label><BuilderSelect value={form.builderName} onChange={v=>set('builderName',v)} names={orgNames}/></div>
           </div>
         </div>
         <div className="modal-footer">
@@ -140,14 +140,15 @@ export default function PropertiesPage() {
 
   return (
     <div>
-      {modal === 'new' && <PropertyFormModal companies={isPlatform ? companies : null} onClose={()=>setModal(null)} onSave={createNew}/>}
+      {modal === 'new' && <PropertyFormModal companies={isPlatform ? companies : null} ownOrgName={admin?.tenant?.name} onClose={()=>setModal(null)} onSave={createNew}/>}
       {modal?.faq && <PropertyFaqModal property={modal.faq} onClose={()=>setModal(null)}/>}
-      {modal && modal !== 'new' && !modal.faq && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit}/>}
+      {modal && modal !== 'new' && !modal.faq && <EditModal prop={modal} onClose={()=>setModal(null)} onSave={saveEdit} orgNames={isPlatform ? companies.filter(c=>['ACTIVE','TRIAL'].includes(c.status)).map(c=>c.name) : [modal.tenant?.name || admin?.tenant?.name]}/>}
       <div className="page-header">
         <div><h1>Properties</h1><p>{isPlatform ? 'Review, moderate and manage listings of every company, or add one on a company\'s behalf' : 'Add and manage your listings. New listings start as Draft; submit them for review to go live.'}</p></div>
         {can('properties.create') && <button className="btn btn-primary" onClick={()=>setModal('new')}><i className="ti ti-plus"></i> Add Property</button>}
       </div>
 
+      {isPlatform && counts.pending > 0 && <div className="form-alert" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:16}}><span><i className="ti ti-clock"></i> <b>{counts.pending}</b> listing{counts.pending===1?'':'s'} waiting for your approval.</span><button className="btn btn-primary btn-sm" onClick={()=>{setFilterStatus('PENDING_REVIEW');setPage(1);}}>Review now</button></div>}
       <div className="grid-4 mb-20">
         {[{l:'Total',v:counts.all},{l:'Active',v:counts.active},{l:'Pending Review',v:counts.pending},{l:'Inactive',v:counts.inactive}].map(s=>(
           <div className="card" key={s.l} style={{padding:'16px 20px'}}><div className="stat-num" style={{fontSize:22}}>{s.v}</div><div className="stat-label">{s.l}</div></div>
@@ -193,8 +194,8 @@ export default function PropertiesPage() {
                   <td>
                     <div style={{display:'flex',gap:4}}>
                       {p.status==='DRAFT' && can('properties.edit') && <button className="btn btn-outline btn-sm" title="Submit for review" onClick={()=>submitForReview(p.id)}>Submit</button>}
-                      {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm btn-icon" title="Approve" onClick={()=>approve(p.id)}><i className="ti ti-check"></i></button>}
-                      {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-danger btn-sm btn-icon" title="Reject" onClick={()=>reject(p.id)}><i className="ti ti-x"></i></button>}
+                      {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-success btn-sm" title="Approve — makes it live on the website" onClick={()=>approve(p.id)}><i className="ti ti-check"></i> Approve</button>}
+                      {isPlatform && p.status==='PENDING_REVIEW' && <button className="btn btn-danger btn-sm" title="Reject" onClick={()=>reject(p.id)}><i className="ti ti-x"></i> Reject</button>}
                       {can('properties.edit') && <button className="btn btn-outline btn-sm btn-icon" title="Questions & answers" onClick={()=>setModal({faq:p})}><i className="ti ti-help-circle"></i></button>}
                       {isPlatform && <button className="btn btn-outline btn-sm btn-icon" title={p.isFeatured?'Un-feature':'Feature'} onClick={()=>toggleFeatured(p)}><i className="ti ti-star"></i></button>}
                       <button className="btn btn-outline btn-sm btn-icon" title="Edit" onClick={()=>setModal(p)}><i className="ti ti-edit"></i></button>

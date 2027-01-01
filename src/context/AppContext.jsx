@@ -88,7 +88,12 @@ export function AuthProvider({ children }) {
   }
 
   // The backend enforces every permission; this only decides what to show.
-  const can = useCallback((code) => !!access?.permissions?.includes(code), [access]);
+  // Team members, roles & permissions and city management belong to the organization owner and Super Admin only.
+  const OWNER_ONLY = /^(users\.|roles\.|branches\.(create|edit|delete))/;
+  const can = useCallback((code) => {
+    if (OWNER_ONLY.test(code) && !['SUPER_ADMIN', 'FRANCHISE_OWNER'].includes(admin?.role)) return false;
+    return !!access?.permissions?.includes(code);
+  }, [access, admin]);
 
   return (
     <AuthContext.Provider value={{ admin, access, can, login, loginWithLink, logout, loading }}>

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Modal, Section, F } from './ProjectManagement.jsx';
-import { BrokerageFields, emptyBrokerage, validateBrokerage, brokerageToInput } from './PropertyExtras.jsx';
+import { BuilderSelect, BrokerageFields, emptyBrokerage, validateBrokerage, brokerageToInput } from './PropertyExtras.jsx';
 
 export const LISTING_TYPES = [['SALE', 'For Sale'], ['RENT', 'For Rent'], ['PG', 'PG / Co-living']];
 export const PROPERTY_TYPES = [['APARTMENT', 'Apartment'], ['VILLA', 'Villa'], ['PLOT', 'Plot'], ['COMMERCIAL', 'Commercial'], ['OFFICE', 'Office'], ['PG_ROOM', 'PG Room']];
@@ -44,7 +44,7 @@ export function validateProperty(f) {
   return e;
 }
 
-export function PropertyFormModal({ onClose, onSave, companies }) {
+export function PropertyFormModal({ onClose, onSave, companies, ownOrgName }) {
   const [tenantId, setTenantId] = useState('');
   const [f, setF] = useState({ title: '', listingType: 'SALE', propertyType: 'APARTMENT', bhk: '', price: '', maintenance: '', carpetAreaSqft: '', builtupAreaSqft: '',
     possessionStatus: '', possessionDate: '', builderName: '', reraNumber: '', addressLine: '', locality: '', city: '', state: '', pincode: '', latitude: '', longitude: '', amenities: '', description: '' });
@@ -96,7 +96,7 @@ export function PropertyFormModal({ onClose, onSave, companies }) {
         <F s={show} k="listingType" label="Listing For">{sel('listingType', LISTING_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>))}</F>
         <F s={show} k="propertyType" label="Property Type">{sel('propertyType', PROPERTY_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>))}</F>
         {!NO_BHK.includes(f.propertyType) && <F s={show} k="bhk" label="Configuration">{ctl('bhk', { placeholder: '3 BHK', maxLength: 20 })}</F>}
-        <F s={show} k="builderName" label="Builder / Owner">{ctl('builderName', { maxLength: 150 })}</F>
+        <F s={show} k="builderName" label="Builder / Owner"><BuilderSelect value={f.builderName} onChange={(v) => set('builderName', v)} names={companies ? companies.filter((c) => ['ACTIVE', 'TRIAL'].includes(c.status)).map((c) => c.name) : [ownOrgName]} /></F>
         <F s={show} k="reraNumber" label="RERA Number" hint="Optional — RERA registration number of the project">{ctl('reraNumber', { placeholder: 'e.g. PRM/KA/RERA/1251/309/PR/171014/001234', maxLength: 60 })}</F>
         <F s={show} k="description" label="Description" full hint={`${f.description.length}/5000`}><textarea className={`form-control${show('description') ? ' invalid' : ''}`} rows={3} value={f.description} onChange={(e) => set('description', e.target.value)} /></F>
       </Section>

@@ -20,8 +20,9 @@ const BADGE = { NOT_SUBMITTED: ['badge-info', 'Not submitted'], SUBMITTED: ['bad
 export const KycBadge = ({ status }) => { const [c, l] = BADGE[status] || BADGE.NOT_SUBMITTED; return <span className={`badge ${c}`}>{l}</span>; };
 
 async function openDoc(d) {
-  const blob = await fetchFileBlob(d.url); const u = URL.createObjectURL(blob);
-  window.open(u, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  const w = window.open('', '_blank');   // opened synchronously so the browser doesn't treat it as a blocked pop-up
+  try { const blob = await fetchFileBlob(d.url); const u = URL.createObjectURL(blob); if (w) w.location.href = u; else window.location.href = u; setTimeout(() => URL.revokeObjectURL(u), 120000); }
+  catch (e) { if (w) w.close(); throw e; }
 }
 const PAN_RE = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/; const GST_RE = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z]Z[0-9A-Za-z]$/;
 
@@ -50,7 +51,14 @@ export default function KycPage() {
     apply((await gql(SAVE, { i: { legalName: f.legalName.trim(), pan: f.pan.trim(), gstin: f.gstin.trim() || null, reraNumber: f.reraNumber.trim() || null, addressLine: f.addressLine.trim() } })).saveKycDetails);
     apply((await gql(SUBMIT)).submitKyc);
   }, 'KYC submitted for verification');
-  const upload = (type, file) => file && run('up' + type, async () => { await uploadKycFile(type, file); await load(); }, 'Document uploaded');
+  const upload = (type, file) => {
+    if (!file) return;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(ext)) return toast('Only PDF, JPG, PNG or WEBP files are allowed.', 'danger');
+    if (file.size > 10 * 1024 * 1024) return toast(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB — the limit is 10 MB.`, 'danger');
+    if (file.size === 0) return toast('That file is empty.', 'danger');
+    return run('up' + type, async () => { await uploadKycFile(type, file); await load(); }, 'Document uploaded');
+  };
 
   return (
     <div style={{ maxWidth: 860 }}>

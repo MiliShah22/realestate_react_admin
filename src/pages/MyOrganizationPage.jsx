@@ -42,7 +42,7 @@ export default function MyOrganizationPage() {
       <div className="page-header">
         <div>
           <h1>{admin.tenant.name}</h1>
-          <p>Company profile, branches, projects, roles, and team structure</p>
+          <p>Company profile, cities, projects, roles, and team structure</p>
         </div>
       </div>
 

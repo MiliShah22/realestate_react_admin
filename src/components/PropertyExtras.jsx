@@ -150,3 +150,21 @@ export function DefaultFaqsPanel() {
     </div>
   );
 }
+
+/** Builder / Owner: pick an existing approved organization, or type another name (e.g. a third-party builder). */
+export function BuilderSelect({ value, onChange, names, className = 'form-control' }) {
+  const list = [...new Set((names || []).filter(Boolean))];
+  const custom = !!value && !list.includes(value);
+  const [other, setOther] = useState(custom);
+  const sel = other ? '__other' : value || '';
+  return (
+    <div>
+      <select className={className} value={sel} onChange={(e) => { if (e.target.value === '__other') { setOther(true); onChange(''); } else { setOther(false); onChange(e.target.value); } }}>
+        <option value="">— Select organization —</option>
+        {list.map((n) => <option key={n} value={n}>{n}</option>)}
+        <option value="__other">Other (type a name)…</option>
+      </select>
+      {other && <input className={className} style={{ marginTop: 6 }} placeholder="Builder / owner name" maxLength={150} value={value} onChange={(e) => onChange(e.target.value)} />}
+    </div>
+  );
+}

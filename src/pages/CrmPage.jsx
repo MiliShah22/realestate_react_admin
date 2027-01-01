@@ -70,7 +70,7 @@ export default function CrmPage() {
         <div><h1 className="page-title">CRM</h1><p className="page-sub">Track every enquiry from first contact to closing{isPlatform ? '' : ' — only your company\u2019s leads are shown'}.</p></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isPlatform && <select className="form-control" style={{ width: 210 }} value={tenantId} onChange={(e) => setTenantId(e.target.value)}><option value="">All companies</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
-          {canCreate && <button className="btn btn-primary" onClick={() => needCompany ? toast('Choose a company first, then add the lead.', 'danger') : setAdding(true)}><i className="ti ti-plus"></i> Add Lead</button>}
+          {canCreate && <button className="btn btn-primary" onClick={() => setAdding(true)}><i className="ti ti-plus"></i> Add Lead</button>}
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
@@ -134,7 +134,7 @@ export default function CrmPage() {
         </div>
       )}
 
-      {adding && <LeadForm team={team} tenantId={tenantId} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast('Lead added'); refresh(); }} />}
+      {adding && <LeadForm isPlatform={isPlatform} companies={companies} tenantId={tenantId} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast('Lead added'); refresh(); }} />}
       {lostFor && <LostModal lead={lostFor} onClose={() => setLostFor(null)} onConfirm={(r) => { const id = lostFor.id; setLostFor(null); move(id, 'LOST', r); }} />}
       {openId && <LeadDrawer id={openId} team={team} canEdit={canEdit} canDelete={can('leads.delete') || isPlatform || admin?.role === 'FRANCHISE_OWNER'} onClose={() => setOpenId(null)} onChanged={refresh} onMoveLost={setLostFor} />}
     </div>
@@ -169,12 +169,15 @@ function LostModal({ lead, onClose, onConfirm }) {
     <Field label="Reason" required error={e}><textarea className="form-control" rows={3} value={r} onChange={(x) => { setR(x.target.value); setE(''); }} placeholder="e.g. Bought another property, budget too low" /></Field></Modal>;
 }
 
-function LeadForm({ team, tenantId, onClose, onSaved }) {
+function LeadForm({ isPlatform, companies, tenantId: preset, onClose, onSaved }) {
   const toast = useToast();
+  const [tenantId, setTenantId] = useState(preset || ''); const [team, setTeam] = useState([]);
+  useEffect(() => { setF((x) => ({ ...x, assigneeId: '' })); if (isPlatform && !tenantId) { setTeam([]); return; } gql(Q.team, { t: tenantId || null }).then((d) => setTeam(d.crmTeam)).catch(() => setTeam([])); }, [tenantId]);
   const [f, setF] = useState({ contactName: '', contactPhone: '', contactEmail: '', source: 'WALK_IN', city: '', interestedIn: '', budget: '', assigneeId: '', message: '' });
   const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const s = (k, v) => setF((x) => ({ ...x, [k]: v }));
   async function save() {
     const e = {};
+    if (isPlatform && !tenantId) e.tenantId = 'Choose the builder / owner this lead belongs to.';
     if (f.contactName.trim().length < 2) e.contactName = 'Enter the lead\u2019s name.';
     if (!/^\+?[0-9][0-9\s-]{6,17}$/.test(f.contactPhone.trim())) e.contactPhone = 'Enter a valid phone number.';
     if (f.contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.contactEmail.trim())) e.contactEmail = 'Enter a valid email.';
@@ -186,6 +189,7 @@ function LeadForm({ team, tenantId, onClose, onSaved }) {
   }
   return <Modal title="Add lead" onClose={onClose} footer={<><button className="btn btn-outline" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Add lead'}</button></>}>
     <div className="form-grid">
+      {isPlatform && <Field label="Builder / Owner (company)" required full error={err.tenantId}><select className="form-control" value={tenantId} onChange={(e) => { setTenantId(e.target.value); setErr((x) => ({ ...x, tenantId: '' })); }}><option value="">Select a company…</option>{companies.filter((c) => ['ACTIVE', 'TRIAL'].includes(c.status)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
       <Field label="Name" required error={err.contactName}><input className="form-control" value={f.contactName} onChange={(e) => s('contactName', e.target.value)} maxLength={150} /></Field>
       <Field label="Phone" required error={err.contactPhone}><input className="form-control" value={f.contactPhone} onChange={(e) => s('contactPhone', e.target.value)} maxLength={20} /></Field>
       <Field label="Email" error={err.contactEmail}><input className="form-control" value={f.contactEmail} onChange={(e) => s('contactEmail', e.target.value)} /></Field>
@@ -193,7 +197,7 @@ function LeadForm({ team, tenantId, onClose, onSaved }) {
       <Field label="City"><input className="form-control" value={f.city} onChange={(e) => s('city', e.target.value)} maxLength={100} /></Field>
       <Field label="Interested in"><input className="form-control" value={f.interestedIn} onChange={(e) => s('interestedIn', e.target.value)} placeholder="3 BHK in Whitefield" maxLength={200} /></Field>
       <Field label="Budget (₹)" error={err.budget}><input className="form-control" type="number" min="0" value={f.budget} onChange={(e) => s('budget', e.target.value)} /></Field>
-      <Field label="Assign to"><select className="form-control" value={f.assigneeId} onChange={(e) => s('assigneeId', e.target.value)}><option value="">Unassigned</option>{team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+      <Field label="Assign to" hint={isPlatform && !tenantId ? 'Choose a company first' : undefined}><select disabled={isPlatform && !tenantId} className="form-control" value={f.assigneeId} onChange={(e) => s('assigneeId', e.target.value)}><option value="">Unassigned</option>{team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
       <Field label="Notes" full><textarea className="form-control" rows={2} value={f.message} onChange={(e) => s('message', e.target.value)} maxLength={2000} /></Field>
     </div></Modal>;
 }
